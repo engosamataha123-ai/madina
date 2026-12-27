@@ -51,6 +51,9 @@ const DEFS = {
       { name: 'ورشة',        cost: 420,  jobs: 12, power: 8,  water: 5,  income: 26 },
       { name: 'مصنع',        cost: 980,  jobs: 30, power: 18, water: 10, income: 66 },
       { name: 'مجمع صناعي',  cost: 2100, jobs: 60, power: 34, water: 18, income: 140 } ] },
+  factory: { name: 'مصنع كبير', cat: 'ind', cost: 2600, upkeep: 30, jobs: 90, power: 34,
+            water: 16, income: 210, unlock: 90, size: 2, pollute: 4,
+            desc: 'صناعة كبيرة — وظايف ودخل عالي' },
   power:  { name: 'محطة كهرباء', cat: 'svc', cost: 900, supplyPower: 70, upkeep: 10,
             desc: 'بتوفّر 70 وحدة كهرباء' },
   water:  { name: 'برج مياه',    cat: 'svc', cost: 420, supplyWater: 70, upkeep: 6,
@@ -80,13 +83,75 @@ const CATS = [
 ];
 
 /* ---------- state ---------- */
-let state = { coins: START_COINS, tiles: new Array(GRID * GRID).fill(null), born: Date.now() };
+function newState() {
+  return {
+    coins: START_COINS, tiles: new Array(GRID * GRID).fill(null), born: Date.now(),
+    earned: 0, roadsBuilt: 0, builtTotal: 0, missions: []
+  };
+}
+let state = newState();
 let stats = {
   pop: 0, popCap: 0, happiness: 80, powerUse: 0, powerSupply: 0,
   waterUse: 0, waterSupply: 0, income: 0, upkeep: 0, net: 0,
   jobs: 0, resCount: 0, built: 0, unconnected: 0, resBroke: 0
 };
 let time = 0, lastT = 0;
+
+/* ---------- day / night ---------- */
+const DAY_LEN = 300;            // seconds for one full day
+let dayT = 0.30;                // 0 sunrise, .25 noon, .5 sunset, .75 midnight
+let NIGHT = 0, GOLD = 0, skyT = -1;
+const SKY_KEYS = [
+  { t: 0.00, top: '#5f6fa6', mid: '#f0b184', bot: '#ffd8ad', n: 0.52 },
+  { t: 0.08, top: '#8ec6e6', mid: '#c6e4f1', bot: '#e7f3f9', n: 0.08 },
+  { t: 0.25, top: '#7bbde2', mid: '#b7dcf0', bot: '#dff0f8', n: 0.00 },
+  { t: 0.40, top: '#9a9ac6', mid: '#e8b487', bot: '#ffd0a2', n: 0.16 },
+  { t: 0.48, top: '#3b4270', mid: '#8a5a76', bot: '#d08066', n: 0.52 },
+  { t: 0.56, top: '#101a3c', mid: '#1a2650', bot: '#2a3560', n: 0.94 },
+  { t: 0.90, top: '#0a1128', mid: '#111a38', bot: '#1a2546', n: 1.00 },
+  { t: 0.97, top: '#2b2f5c', mid: '#6a4a72', bot: '#c98a72', n: 0.66 },
+  { t: 1.00, top: '#5f6fa6', mid: '#f0b184', bot: '#ffd8ad', n: 0.52 }
+];
+function colToRgb(c) {
+  if (c[0] === '#') {
+    return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  }
+  const m = c.match(/(\d+(?:\.\d+)?)/g) || [0, 0, 0];
+  return [+m[0], +m[1], +m[2]];
+}
+function mixCol(a, b, u) {
+  const A = colToRgb(a), B = colToRgb(b);
+  return 'rgb(' + Math.round(A[0] + (B[0] - A[0]) * u) + ',' +
+         Math.round(A[1] + (B[1] - A[1]) * u) + ',' +
+         Math.round(A[2] + (B[2] - A[2]) * u) + ')';
+}
+function skyAt(t) {
+  for (let i = 1; i < SKY_KEYS.length; i++) {
+    const b = SKY_KEYS[i];
+    if (t <= b.t) {
+      const a = SKY_KEYS[i - 1];
+      const u = (t - a.t) / (b.t - a.t);
+      return {
+        top: mixCol(a.top, b.top, u), mid: mixCol(a.mid, b.mid, u),
+        bot: mixCol(a.bot, b.bot, u), n: a.n + (b.n - a.n) * u
+      };
+    }
+  }
+  return SKY_KEYS[0];
+}
+let skyEl = null, GLOW = null;
+function makeGlow() {
+  const S = 64, c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(255,238,198,.95)');
+  gr.addColorStop(0.34, 'rgba(255,208,132,.5)');
+  gr.addColorStop(1, 'rgba(255,190,90,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  return c;
+}
+let LIGHTS = [], LIT_ART = false, ART_ORIGIN = { x: 0, y: 0 }, VB = { l: -9e5, r: 9e5, t: -9e5, b: 9e5 };
 
 const idx = (x, y) => y * GRID + x;
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
@@ -141,10 +206,14 @@ function save() {
       const t = tileAt(x, y);
       if (!t) continue;
       if (!isAnchor(t, x, y)) continue;
-      cells.push([idx(x, y), t.t, t.lv || 0, t.v || 0, sizeOf(t), t.dir === undefined ? -1 : t.dir]);
+      cells.push([idx(x, y), t.t, t.lv || 0, t.v || 0, sizeOf(t), t.dir === undefined ? -1 : t.dir, t.dmg ? 1 : 0]);
     }
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 2, coins: Math.round(state.coins * 100) / 100, cells, born: state.born, t: Date.now()
+      v: 3, coins: Math.round(state.coins * 100) / 100, cells, born: state.born,
+      day: Math.round(dayT * 1000) / 1000, earn: Math.round(state.earned),
+      roads: state.roadsBuilt, btot: state.builtTotal,
+      mis: state.missions.map(m => [m.k, m.n, m.r, m.done ? 1 : 0]),
+      t: Date.now()
     }));
   } catch (e) { /* storage full / private mode */ }
 }
@@ -156,21 +225,31 @@ function load() {
     if (!d || !Array.isArray(d.cells)) return false;
     state.tiles = new Array(GRID * GRID).fill(null);
     for (const c of d.cells) {
-      const [i, t, lv, v, s2, dir] = c;
+      const [i, t, lv, v, s2, dir, dmg] = c;
       if (!(i >= 0 && i < state.tiles.length) || !DEFS[t]) continue;
       const sz = Math.max(1, Math.min(2, s2 || 1));
       const x = i % GRID, y = Math.floor(i / GRID);
       if (x + sz > GRID || y + sz > GRID) continue;
-      const b = { t, lv: lv || 0, v: v || 0, s: sz, dir: dir === undefined ? -1 : dir, ax: x, ay: y };
+      const b = { t, lv: lv || 0, v: v || 0, s: sz, dir: dir === undefined ? -1 : dir, ax: x, ay: y, dmg: dmg || 0 };
       for (let j = 0; j < sz; j++) for (let k = 0; k < sz; k++) state.tiles[idx(x + k, y + j)] = b;
     }
     state.coins = typeof d.coins === 'number' ? d.coins : START_COINS;
     state.born = d.born || Date.now();
+    state.earned = d.earn || 0;
+    state.roadsBuilt = d.roads || 0;
+    state.builtTotal = d.btot || 0;
+    if (typeof d.day === 'number' && d.day >= 0 && d.day < 1) dayT = d.day;
+    if (Array.isArray(d.mis)) {
+      state.missions = d.mis
+        .filter(m => Array.isArray(m) && GOALS[m[0]])
+        .map(m => ({ k: m[0], n: m[1], r: m[2], done: !!m[3] }));
+    }
     return true;
   } catch (e) { return false; }
 }
 function resetCity() {
-  state = { coins: START_COINS, tiles: new Array(GRID * GRID).fill(null), born: Date.now() };
+  state = newState();
+  seedMissions();
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
   recompute(); refreshHud(); save(); camToCentre(true);
   if (typeof setTool === 'function') { setTool(null); closeInfo(); }
@@ -192,7 +271,7 @@ function stampCov(arr, cx, cy, r) {
 }
 function recompute() {
   const n = GRID * GRID;
-  const park = new Uint8Array(n), safe = new Uint8Array(n);
+  const park = new Uint8Array(n), safe = new Uint8Array(n), poll = new Uint8Array(n);
   const s = { pop: 0, popCap: 0, happiness: 80, powerUse: 0, powerSupply: 0,
               waterUse: 0, waterSupply: 0, income: 0, upkeep: 0, net: 0,
               jobs: 0, resCount: 0, built: 0, unconnected: 0 };
@@ -202,11 +281,14 @@ function recompute() {
     const d = DEFS[t.t];
     if (d.kind === 'road') { s.upkeep += d.upkeep || 0; continue; }
     if (d.radius) stampCov(d.happy ? park : safe, x, y, d.radius);
+    if (d.pollute) stampCov(poll, x + sizeOf(t) - 1, y + sizeOf(t) - 1, d.pollute);
     if (d.supplyPower) s.powerSupply += d.supplyPower;
     if (d.supplyWater) s.waterSupply += d.supplyWater;
     if (d.upkeep) s.upkeep += d.upkeep;
     if (d.power) s.powerUse += d.power;
     if (d.water) s.waterUse += d.water;
+    if (d.income && !d.levels) { s.built++; s.incomeExtra = (s.incomeExtra || 0) + d.income; }
+    if (d.jobs && !d.levels) s.jobs += d.jobs;
   }
   let incomeRaw = 0;
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
@@ -217,11 +299,12 @@ function recompute() {
     s.built++;
     if (!roadAround(x, y, sizeOf(t))) { s.unconnected++; continue; }
     const lv = lvOf(t);
+    const dmgK = t.dmg ? 0.3 : 1;
     s.powerUse += lv.power || 0;
     s.waterUse += lv.water || 0;
-    incomeRaw += lv.income || 0;
+    incomeRaw += (lv.income || 0) * dmgK;
     s.jobs += lv.jobs || 0;
-    if (t.t === 'res') { s.popCap += lv.pop || 0; s.resCount++; }
+    if (t.t === 'res') { s.popCap += Math.round((lv.pop || 0) * (t.dmg ? 0.5 : 1)); s.resCount++; }
   }
   const pr = s.powerUse > 0 ? Math.min(1, s.powerSupply / s.powerUse) : 1;
   const wr = s.waterUse > 0 ? Math.min(1, s.waterSupply / s.waterUse) : 1;
@@ -233,6 +316,8 @@ function recompute() {
     let hp = 56;
     if (park[idx(x, y)]) hp += 22;
     if (safe[idx(x, y)]) hp += 12;
+    if (poll[idx(x, y)]) hp -= 7;
+    if (t.dmg) hp -= 18;
     hSum += hp; hCnt++;
   }
   const base = hCnt ? hSum / hCnt : 82;
@@ -240,7 +325,7 @@ function recompute() {
   s.pop = Math.round(s.popCap * util);
   let tax = 0;
   for (let i = 0; i < n; i++) { const t = state.tiles[i]; if (t && t.t === 'gov' && isAnchor(t, i % GRID, Math.floor(i / GRID))) tax += DEFS.gov.taxBonus; }
-  s.income = incomeRaw * (0.6 + 0.4 * s.happiness / 100) * (1 + Math.min(tax, 0.3));
+  s.income = (incomeRaw + (s.incomeExtra || 0)) * (0.6 + 0.4 * s.happiness / 100) * (1 + Math.min(tax, 0.3));
   s.net = s.income - s.upkeep;
   stats = s;
   dirty = true; needsDraw = true;
@@ -319,6 +404,8 @@ function place(x, y, type) {
   if (why) { toast(why, 'bad'); return false; }
   const cost = buildCost(type);
   state.coins -= cost;
+  if (type === 'road') state.roadsBuilt++;
+  else state.builtTotal++;
   const sz = DEFS[type].size || 1;
   const b = { t: type, lv: 0, v: (x * 7 + y * 13) % 4, s: sz, ax: x, ay: y, dir: -1, pop: performance.now() };
   if (sz > 1) b.dir = doorSideFor(x, y, sz);
@@ -429,7 +516,13 @@ function winGrid(ctx, p0, p1, h, o) {
       const u0 = uPad + c * uw + uw * 0.18;
       const u1 = u0 + uw * 0.64;
       const q = wallQuad(p0, p1, u0, u1, y0, y1);
-      poly(ctx, q, ((r + c) % 5 === 0) ? lit : fill);
+      const nightWin = LIT_ART && NIGHT > 0.14 && ((r * 3 + c * 7 + (o.seed || 0)) % 4 !== 1);
+      poly(ctx, q, nightWin ? '#ffcf85' : (((r + c) % 5 === 0) ? lit : fill));
+      if (nightWin && LIGHTS.length < 360) {
+        const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4;
+        const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+        LIGHTS.push({ x: ART_ORIGIN.x + cx, y: ART_ORIGIN.y + cy, r: 11, a: 0.42 });
+      }
     }
   }
 }
@@ -946,6 +1039,72 @@ function drawCivic(ctx, kind, dir, doorOpen, tt) {
   if (wingBehind) { drawWing(); drawMain(); } else { drawMain(); drawWing(); }
 }
 
+/* ---------------- big factory (2x2) ---------------- */
+function drawFactory(ctx, v) {
+  // concrete yard
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.2, '#c9cdc9', { topFill: '#d8dbd5', edge: false });
+  poly(ctx, [L(-0.40, 0.90), L(1.40, 0.90), L(1.40, 1.40), L(-0.40, 1.40)], 'rgba(255,255,255,.10)');
+  poly(ctx, [L(0.90, -0.40), L(1.40, -0.40), L(1.40, 0.90), L(0.90, 0.90)], 'rgba(255,255,255,.07)');
+  // chimneys at the back
+  const c1 = L(0.16, 0.04), c2 = L(0.40, -0.02);
+  cyl(ctx, c1.x, c1.y - 24, 3.6, 2.3, 30, '#b7bdc2');
+  cyl(ctx, c2.x, c2.y - 20, 3.0, 2.0, 24, '#aeb5ba');
+  poly(ctx, [L(0.10, -0.02), L(0.22, -0.02), L(0.22, 0.10), L(0.10, 0.10)], 'rgba(200,60,50,.55)');
+  smoke(ctx, c1.x, c1.y - 56, time, 0.35, 1.1);
+  smoke(ctx, c2.x, c2.y - 46, time, 0.75, 0.85);
+  // main shed
+  const H = 26;
+  const mp = drawBox(ctx, -0.34, -0.34, 0.60, 0.64, H, '#c6ccd0', { topFill: '#b3bbc1' });
+  // corrugated walls
+  for (let i = 0; i < 7; i++) {
+    const u = 0.04 + i * 0.135;
+    poly(ctx, wallQuad(mp.D, mp.C, u, u + 0.045, 2, H - 7), 'rgba(255,255,255,.13)');
+    poly(ctx, wallQuad(mp.B, mp.C, u, u + 0.045, 2, H - 7), 'rgba(0,0,0,.07)');
+  }
+  // clerestory windows
+  winGrid(ctx, mp.D, mp.C, H, { rows: 1, cols: 4, v0: 0.60, v1: 0.84, fill: '#8fb9cc', lit: '#cfe7f2' });
+  winGrid(ctx, mp.B, mp.C, H, { rows: 1, cols: 4, v0: 0.60, v1: 0.84, fill: '#7fabc0', lit: '#bcdcea' });
+  // brand band
+  poly(ctx, wallQuad(mp.D, mp.C, 0.02, 0.98, H - 5.5, H - 1.8), '#2f6f8f');
+  poly(ctx, wallQuad(mp.B, mp.C, 0.02, 0.98, H - 5.5, H - 1.8), '#275d78');
+  // roll-up loading door on the +x face
+  poly(ctx, wallQuad(mp.B, mp.C, 0.30, 0.64, 0, 15.5), '#8f9aa2');
+  poly(ctx, wallQuad(mp.B, mp.C, 0.32, 0.62, 0, 15), '#6f7c86');
+  for (let i = 0; i < 5; i++) {
+    const vv = 1 + i * 2.8;
+    poly(ctx, wallQuad(mp.B, mp.C, 0.32, 0.62, vv, vv + 1.1), 'rgba(255,255,255,.22)');
+  }
+  // roof details
+  ctx.save();
+  ctx.translate(0, -H);
+  drawBox(ctx, -0.28, -0.28, 0.52, 0.56, 2.2, '#9aa3a9');
+  drawBox(ctx, 0.02, 0.10, 0.20, 0.28, 5, '#8d979e');
+  drawBox(ctx, 0.30, 0.02, 0.46, 0.18, 4.4, '#98a2a8');
+  ctx.restore();
+  // loading dock + containers
+  const dp = drawBox(ctx, 0.66, 0.06, 1.34, 0.66, 6.5, '#cfd3d0', { topFill: '#e2e5e1' });
+  ctx.save();
+  ctx.translate(0, -6.5);
+  drawBox(ctx, 0.74, 0.12, 1.00, 0.38, 9, '#c9584c', { topFill: '#d76a5d' });
+  drawBox(ctx, 1.04, 0.12, 1.30, 0.38, 9, '#3f7fa8', { topFill: '#4d92bd' });
+  drawBox(ctx, 0.74, 0.42, 1.00, 0.60, 7, '#c9a34a', { topFill: '#d8b45c' });
+  ctx.restore();
+  poly(ctx, [dp.top[0], dp.top[1], dp.top[2], dp.top[3]], null, 'rgba(30,45,60,.12)', 1);
+  // fence along the front edge
+  ctx.strokeStyle = 'rgba(120,132,140,.7)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) {
+    const a = L(-0.34 + i * 0.42, 1.34);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, a.y - 7); ctx.stroke();
+  }
+  const fa = L(-0.34, 1.34), fb = L(1.30, 1.34);
+  ctx.beginPath(); ctx.moveTo(fa.x, fa.y - 6); ctx.lineTo(fb.x, fb.y - 6); ctx.stroke();
+  // blinking roof beacon
+  ctx.globalAlpha = blink(time, 2.2);
+  circle(ctx, L(0.46, 0.10).x, L(0.46, 0.10).y - H - 3, 2.2, '#ffb347');
+  ctx.globalAlpha = 1;
+}
+
 /* ---------------- dispatcher ---------------- */
 const ART = {
   res: [drawRes1, drawRes2, drawRes3],
@@ -956,6 +1115,7 @@ function drawTileArt(ctx, tile, opt) {
   const t = tile.t, lv = Math.min(tile.lv || 0, 2);
   opt = opt || {};
   if (t === 'road') return drawRoad(ctx, opt.conn);
+  if (t === 'factory') return drawFactory(ctx, tile.v || 0);
   if (ART[t]) return ART[t][lv](ctx, tile.v || 0);
   if (t === 'power') return drawPower(ctx);
   if (t === 'water') return drawWater(ctx);
@@ -1167,18 +1327,76 @@ function rebuildList() {
 }
 function tileWorld(x, y) { return { x: (x - y) * TW / 2, y: (x + y) * TH / 2 }; }
 
+function applyWorld() {
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(cam.z, cam.z);
+  ctx.translate(-cam.x, -cam.y);
+}
+function drawLamp(x, y, p) {
+  if (((x * 3 + y * 7) % 6) !== 0) return;
+  const a = L(0.34, 0.34);
+  ctx.save();
+  ctx.strokeStyle = '#5c656f';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, a.y - 17); ctx.stroke();
+  ctx.fillStyle = '#6d7681';
+  ctx.beginPath(); ctx.ellipse(a.x + 1.7, a.y - 17.7, 3.2, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = NIGHT > 0.15 ? '#ffe6b0' : '#ccd4dc';
+  ctx.beginPath(); ctx.ellipse(a.x + 1.7, a.y - 16.7, 2.2, 1.25, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (NIGHT > 0.15 && LIGHTS.length < 380) LIGHTS.push({ x: p.x + a.x + 1.7, y: p.y + a.y - 15, r: 27, a: 0.5 });
+}
+function drawNightWash() {
+  if (NIGHT < 0.02 && GOLD < 0.03) return;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (NIGHT > 0.02) {
+    const gr = ctx.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, 'rgba(12,20,50,' + (0.30 * NIGHT).toFixed(3) + ')');
+    gr.addColorStop(0.45, 'rgba(10,17,44,' + (0.42 * NIGHT).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(8,14,38,' + (0.56 * NIGHT).toFixed(3) + ')');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (GOLD > 0.03) {
+    const g2 = ctx.createLinearGradient(0, 0, 0, H);
+    g2.addColorStop(0, 'rgba(255,150,80,' + (0.16 * GOLD).toFixed(3) + ')');
+    g2.addColorStop(1, 'rgba(255,120,60,' + (0.03 * GOLD).toFixed(3) + ')');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+function drawLights() {
+  if (NIGHT < 0.05 || !LIGHTS.length) return;
+  if (!GLOW) GLOW = makeGlow();
+  ctx.save();
+  applyWorld();
+  ctx.globalCompositeOperation = 'lighter';
+  const cap = Math.min(LIGHTS.length, 400);
+  for (let i = 0; i < cap; i++) {
+    const L2 = LIGHTS[i];
+    if (L2.x < VB.l || L2.x > VB.r || L2.y < VB.t || L2.y > VB.b) continue;
+    const a = L2.a * NIGHT;
+    if (a < 0.03) continue;
+    ctx.globalAlpha = a;
+    ctx.drawImage(GLOW, L2.x - L2.r, L2.y - L2.r, L2.r * 2, L2.r * 2);
+  }
+  ctx.restore();
+}
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.save();
-  ctx.translate(W / 2, H / 2);
-  ctx.scale(cam.z, cam.z);
-  ctx.translate(-cam.x, -cam.y);
+  applyWorld();
   if (G.cv) ctx.drawImage(G.cv, G.x0, G.y0, G.w, G.h);
 
   const pad = 110;
   const l = cam.x - W / (2 * cam.z) - pad, r = cam.x + W / (2 * cam.z) + pad;
   const tp = cam.y - H / (2 * cam.z) - pad, bt = cam.y + H / (2 * cam.z) + pad;
+  VB.l = l; VB.r = r; VB.t = tp; VB.b = bt;
+  LIGHTS.length = 0;
+  LIT_ART = true;
   if (dirty) rebuildList();
 
   for (const it of drawList) {
@@ -1208,10 +1426,14 @@ function draw() {
       if (age < 1) { const k = 0.62 + 0.38 * (1 - Math.pow(1 - age, 3)); ctx.scale(k, k); }
       else it.t.pop = 0;
     }
+    ART_ORIGIN.x = p.x; ART_ORIGIN.y = p.y;
     drawTileArt(ctx, it.t, { conn: it.t.t === 'road' ? roadConn(it.x, it.y) : 0, door: it.t.door || 0 });
+    if (it.t.t === 'road') drawLamp(it.x, it.y, p);
+    if (it.t.dmg) drawDamageMark(it.t, it.sz);
     ctx.restore();
   }
   while (vi < vs.length) { drawVehicle(ctx, vs[vi]); vi++; }
+  LIT_ART = false;
   if (tool) drawBuildOverlay();
   else if (inspectTile) {
     const it = tileAt(inspectTile.x, inspectTile.y);
@@ -1227,6 +1449,37 @@ function draw() {
     }
     ctx.restore();
   }
+  drawIncidents();
+  ctx.restore();
+  drawNightWash();
+  drawLights();
+}
+
+function drawDamageMark(t, sz) {
+  const k = sz > 1 ? 1.35 : 1;
+  ctx.save();
+  ctx.fillStyle = 'rgba(30,22,18,.32)';
+  ctx.beginPath();
+  ctx.moveTo(-13 * k, -2); ctx.lineTo(-1 * k, -15 * k); ctx.lineTo(9 * k, -5 * k);
+  ctx.lineTo(-3 * k, 5 * k); ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(30,22,18,.2)';
+  ctx.beginPath();
+  ctx.moveTo(1 * k, -9 * k); ctx.lineTo(15 * k, -13 * k); ctx.lineTo(17 * k, -1 * k);
+  ctx.lineTo(6 * k, 3 * k); ctx.closePath();
+  ctx.fill();
+  const by = -38 * k - Math.sin(time * 3) * 1.6;
+  ctx.fillStyle = '#d98324';
+  rr(ctx, -8, by - 8, 16, 16, 5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px system-ui,-apple-system,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 0, by + 0.5);
   ctx.restore();
 }
 
@@ -1279,6 +1532,7 @@ function drawBuildOverlay() {
    UI STATE
    ===================================================================== */
 let tool = null, hoverTile = null, inspectTile = null, cat = 'res';
+let goalsOpen = false, goalsT = 0;
 let muted = false;
 try { muted = localStorage.getItem('citybuilder.muted') === '1'; } catch (e) {}
 
@@ -1326,10 +1580,11 @@ function setTool(t) {
 }
 
 /* ---------- build sheet ---------- */
+const EXTRA = { ind: ['factory'] };
 function itemsFor(c) {
   if (c === 'svc') return ['power', 'water', 'park', 'police', 'fire', 'hospital', 'gov'];
   if (c === 'road') return ['road'];
-  return [c];
+  return EXTRA[c] ? [c].concat(EXTRA[c]) : [c];
 }
 const COIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.6 10.2h3.1a2 2 0 0 1 0 4H9.6"/></svg>';
 const LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>';
@@ -1343,6 +1598,7 @@ function subLine(type, d) {
   if (d.supplyPower) return 'توفّر ' + d.supplyPower + ' كهرباء';
   if (d.supplyWater) return 'توفّر ' + d.supplyWater + ' مياه';
   if (type === 'park') return 'بترفع السعادة';
+  if (type === 'factory') return fmt(d.jobs) + ' وظيفة · +' + d.income + '/د';
   if (d.crew) return 'جراج + عربية بتلف المدينة';
   if (d.safety) return 'أمان حواليها';
   if (type === 'road') return 'بيوصل كل حاجة';
@@ -1430,6 +1686,7 @@ function openInfo(x, y) {
   $('infoSub').textContent = d.levels ? ('مستوى ' + (lvl + 1) + ' من 3') : ((d.size > 1 ? 'مبنى كبير · ' : '') + (d.desc || ''));
   paintIcon($('infoIcon'), t.t, lvl);
   let rows = '';
+  if (t.dmg) rows += statRow('الحالة', 'متضرر — محتاج إصلاح', true);
   if (d.levels) {
     const conn = roadAround(x, y, sizeOf(t));
     if (t.t === 'res') rows += statRow('السكان', fmt(lv.pop));
@@ -1453,6 +1710,11 @@ function openInfo(x, y) {
   } else if (d.supplyWater) {
     rows += statRow('بيوفّر', d.supplyWater + ' مياه');
     rows += statRow('صيانة', d.upkeep + ' / دقيقة');
+  } else if (d.income) {
+    rows += statRow('الدخل', '+' + d.income + ' / دقيقة');
+    rows += statRow('الوظايف', fmt(d.jobs || 0));
+    rows += statRow('الطريق', roadAround(t.ax, t.ay, sizeOf(t)) ? 'متوصل' : 'مش متوصل', !roadAround(t.ax, t.ay, sizeOf(t)));
+    rows += statRow('صيانة', d.upkeep + ' / دقيقة');
   } else {
     rows += statRow('التأثير', d.happy ? 'سعادة +22' : 'أمان +12');
     rows += statRow('المدى', d.radius + ' مربعات');
@@ -1464,7 +1726,12 @@ function openInfo(x, y) {
   }
   $('infoStats').innerHTML = rows;
   const upBtn = $('upgradeBtn');
-  if (d.levels && lvl < 2) {
+  if (t.dmg) {
+    const rc = Math.round(buildCost(t.t) * 0.4);
+    upBtn.classList.remove('hidden');
+    upBtn.disabled = state.coins < rc;
+    upBtn.textContent = 'إصلاح · ' + fmt(rc);
+  } else if (d.levels && lvl < 2) {
     const nx = d.levels[lvl + 1];
     upBtn.classList.remove('hidden');
     upBtn.disabled = state.coins < nx.cost;
@@ -1609,7 +1876,14 @@ function bindUI() {
   $('sheetClose').addEventListener('click', closeSheet);
   $('scrim').addEventListener('click', closeSheet);
   $('infoClose').addEventListener('click', closeInfo);
-  $('upgradeBtn').addEventListener('click', () => { if (inspectTile) upgrade(inspectTile.x, inspectTile.y); });
+  $('goalBtn').addEventListener('click', () => { if (goalsOpen) closeGoals(); else openGoals(); });
+  $('goalsClose').addEventListener('click', closeGoals);
+  $('upgradeBtn').addEventListener('click', () => {
+    if (!inspectTile) return;
+    const tt = tileAt(inspectTile.x, inspectTile.y);
+    if (tt && tt.dmg) { repairTile(tt); return; }
+    upgrade(inspectTile.x, inspectTile.y);
+  });
   $('demolishBtn').addEventListener('click', () => {
     if (inspectTile) { const t = inspectTile; closeInfo(); demolish(t.x, t.y); }
   });
@@ -1645,6 +1919,318 @@ function bindUI() {
   });
 }
 
+
+/* =====================================================================
+   SKY, INCIDENTS, GOALS
+   ===================================================================== */
+function updateSky(dt) {
+  dayT = (dayT + dt / DAY_LEN) % 1;
+  const sk = skyAt(dayT);
+  NIGHT = sk.n;
+  const el = Math.sin(dayT * Math.PI * 2);
+  GOLD = Math.max(0, 1 - Math.abs(el) * 3.6);
+  if (time - skyT > 0.2) {
+    skyT = time;
+    if (!skyEl) skyEl = document.querySelector('.sky');
+    if (skyEl) {
+      skyEl.style.background = 'linear-gradient(180deg,' + sk.top + ' 0%,' + sk.mid + ' 54%,' + sk.bot + ' 100%)';
+      const st = skyEl.querySelector('.stars'), mo = skyEl.querySelector('.moon');
+      if (st) st.style.opacity = (NIGHT * 0.9).toFixed(2);
+      if (mo) mo.style.opacity = Math.max(0, NIGHT * 1.1 - 0.12).toFixed(2);
+    }
+  }
+}
+
+/* ---------- goals ---------- */
+function crewCount() {
+  let c = 0;
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (t && (t.t === 'fire' || t.t === 'police' || t.t === 'hospital') && isAnchor(t, i % GRID, Math.floor(i / GRID))) c++;
+  }
+  return Math.min(3, c);
+}
+const GI = {
+  pop:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3.1 2.5-5.2 5.5-5.2s5.5 2.1 5.5 5.2"/><path d="M16 5.6a3 3 0 0 1 0 5.6"/></svg>',
+  roads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6.5 21 9.5 3M17.5 21 14.5 3"/><path d="M12 5v2.2M12 11v2.2M12 17v2.2"/></svg>',
+  built: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 20.5h18"/><path d="M5.5 20.5V10l6.5-5 6.5 5v10.5"/><path d="M10 20.5v-5h4v5"/></svg>',
+  happy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.4 2.1 2.1 3.5 2.1s2.6-.7 3.5-2.1"/><path d="M9 9.6h.01M15 9.6h.01" stroke-width="2.4"/></svg>',
+  earn:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.6 10.2h3.1a2 2 0 0 1 0 4H9.6"/></svg>',
+  crew:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.5l7 3v5.2c0 4.3-2.9 7.4-7 8.8-4.1-1.4-7-4.5-7-8.8V6.5z"/><path d="M9.2 12.2l2 2 3.6-3.9"/></svg>'
+};
+const GOALS = {
+  pop:   { svg: GI.pop, text: n => 'وصّل سكان المدينة لـ ' + fmt(n), steps: [120, 250, 450, 800, 1400], reward: [320, 520, 800, 1200, 1800], val: () => stats.pop },
+  roads: { svg: GI.roads, text: n => 'ابني ' + n + ' مربع طريق', steps: [16, 32, 52, 80], reward: [160, 300, 460, 700], val: () => state.roadsBuilt },
+  built: { svg: GI.built, text: n => 'ابني ' + n + ' مبنى', steps: [8, 16, 28, 44], reward: [200, 340, 560, 820], val: () => state.builtTotal },
+  happy: { svg: GI.happy, text: n => 'خلّي السعادة ' + n + '% أو أكتر', steps: [68, 76, 84, 90], reward: [260, 400, 620, 900], val: () => stats.happiness },
+  earn:  { svg: GI.earn, text: n => 'اكسب ' + fmt(n) + ' عملة', steps: [1200, 2600, 5000, 9000], reward: [220, 380, 600, 950], val: () => state.earned },
+  crew:  { svg: GI.crew, text: () => 'ابني مطافي وقسم شرطة ومستشفى', steps: [3], reward: [700], val: () => crewCount() }
+};
+function newMission(kind) {
+  const g = GOALS[kind] || GOALS.pop;
+  const cur = g.val();
+  let i = 0;
+  while (i < g.steps.length - 1 && g.steps[i] <= cur) i++;
+  return { k: GOALS[kind] ? kind : 'pop', n: g.steps[i], r: g.reward[i], done: false, after: 0 };
+}
+function seedMissions() {
+  const picks = ['pop', 'roads', 'built'];
+  state.missions = picks.map(k => newMission(k));
+}
+function updateMissions(dt) {
+  if (!state.missions || !state.missions.length) seedMissions();
+  for (const m of state.missions) {
+    if (m.done) { m.after = (m.after || 0) + dt; continue; }
+    const g = GOALS[m.k];
+    if (!g) continue;
+    if (g.val() >= m.n) {
+      m.done = true; m.after = 0;
+      state.coins += m.r; state.earned += m.r;
+      toast('مهمة خلصت: ' + g.text(m.n) + ' · +' + fmt(m.r) + ' عملة', 'good');
+      beep(880, 0.12, 'sine', 0.05);
+      if (goalsOpen) renderGoals();
+    }
+  }
+  let changed = false;
+  for (let i = 0; i < state.missions.length; i++) {
+    const m = state.missions[i];
+    if (m.done && m.after > 5) {
+      const used = state.missions.map(x => x.k);
+      const pool = Object.keys(GOALS).filter(k => k !== m.k && used.indexOf(k) < 0);
+      state.missions[i] = newMission(pool.length ? pool[(Math.random() * pool.length) | 0] : m.k);
+      changed = true;
+    }
+  }
+  if (goalsOpen && (changed || time - goalsT > 0.8)) { goalsT = time; renderGoals(); }
+}
+function renderGoals() {
+  const box = $('goalsList');
+  if (!box) return;
+  if (!state.missions || !state.missions.length) seedMissions();
+  box.innerHTML = '';
+  let ready = 0;
+  for (const m of state.missions) {
+    const g = GOALS[m.k];
+    if (!g) continue;
+    const cur = m.done ? m.n : g.val();
+    const pct = Math.max(0, Math.min(100, Math.round(cur / m.n * 100)));
+    const row = document.createElement('div');
+    row.className = 'goal' + (m.done ? ' done' : '');
+    row.innerHTML =
+      '<span class="g-ico">' + g.svg + '</span>' +
+      '<span class="g-body"><b class="g-txt">' + g.text(m.n) + '</b>' +
+      '<span class="g-bar"><i style="width:' + pct + '%"></i></span></span>' +
+      '<span class="g-rw">' + (m.done ? 'تم ✓' : '+' + fmt(m.r)) + '</span>';
+    box.appendChild(row);
+    if (!m.done) ready++;
+  }
+  const badge = $('goalBadge');
+  if (badge) { badge.textContent = ready; badge.classList.toggle('hide', ready === 0); }
+}
+function openGoals() {
+  renderGoals();
+  goalsOpen = true;
+  $('goals').classList.remove('hidden');
+  requestAnimationFrame(() => $('goals').classList.add('show'));
+}
+function closeGoals() {
+  goalsOpen = false;
+  $('goals').classList.remove('show');
+  setTimeout(() => { if (!goalsOpen) $('goals').classList.add('hidden'); }, 220);
+}
+function repairTile(t) {
+  const cost = Math.round(buildCost(t.t) * 0.4);
+  if (state.coins < cost) { toast('محتاج ' + fmt(cost) + ' عملة للإصلاح', 'bad'); return; }
+  state.coins -= cost;
+  t.dmg = 0;
+  recompute(); refreshHud(); save();
+  if (inspectTile) openInfo(inspectTile.x, inspectTile.y);
+  toast('اتصلح — رجع شغال', 'good');
+  beep(700, 0.1, 'sine', 0.05);
+}
+
+/* ---------- incidents ---------- */
+const INC = { list: [], next: 34 };
+const INC_META = {
+  fire:    { dur: 36, reward: 90, kind: 'fire' },
+  police:  { dur: 28, reward: 70, kind: 'police' },
+  medical: { dur: 26, reward: 60, kind: 'ambulance' }
+};
+function incidentRoad(inc) {
+  for (let j = 0; j < inc.sz; j++) for (let i = 0; i < inc.sz; i++) {
+    const x = inc.x + i, y = inc.y + j;
+    for (const d of DIRS) if (isRoad(x + d[0], y + d[1])) return { x: x + d[0], y: y + d[1] };
+  }
+  return null;
+}
+function spawnIncident() {
+  const live = INC.list.filter(i => !i.done && i.state !== 'failed').length;
+  if (live >= 2) return null;
+  const cands = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const t = tileAt(x, y);
+    if (!t || !isAnchor(t, x, y)) continue;
+    const d = DEFS[t.t];
+    if (t.t === 'road' || d.crew || t.dmg || d.kind === 'road') continue;
+    if (!roadAround(x, y, sizeOf(t))) continue;
+    cands.push({ x, y, sz: sizeOf(t) });
+  }
+  if (!cands.length) return null;
+  const types = ['fire', 'police', 'medical'].filter(k =>
+    VEH.fleet.some(v => v.kind === INC_META[k].kind && v.home && !v.job));
+  if (!types.length) return null;
+  const type = types[(Math.random() * types.length) | 0];
+  const c = cands[(Math.random() * cands.length) | 0];
+  const meta = INC_META[type];
+  const inc = { type, x: c.x, y: c.y, sz: c.sz, t: 0, dur: meta.dur, reward: meta.reward,
+                veh: null, state: 'new', fade: 1, done: false, seed: Math.random() * 6.28 };
+  INC.list.push(inc);
+  toast(type === 'fire' ? 'حريقة! عربية المطافي في السكة'
+      : type === 'police' ? 'بلاغ أمني — الشرطة في السكة'
+      : 'حالة إسعاف — الإسعاف في السكة', 'bad');
+  beep(300, 0.16, 'square', 0.05);
+  buzz(30);
+  return inc;
+}
+function resolveIncident(inc) {
+  if (inc.done) return;
+  inc.done = true; inc.fade = 1;
+  state.coins += inc.reward; state.earned += inc.reward;
+  toast((inc.type === 'fire' ? 'الحريقة اطفتت' : inc.type === 'police' ? 'الأمن اتحل' : 'الحالة اتعالجت') +
+        ' · +' + fmt(inc.reward) + ' عملة', 'good');
+  beep(780, 0.1, 'sine', 0.05);
+}
+function failIncident(inc) {
+  inc.done = true; inc.state = 'failed'; inc.fade = 1;
+  const b = tileAt(inc.x, inc.y);
+  if (b) { b.dmg = 1; b.pop = performance.now(); }
+  recompute(); refreshHud(); save();
+  toast(inc.type === 'fire' ? 'المبنى اتحرق — دوس عليه واعمله إصلاح' : 'المشكلة كبرت — المبنى اتضرر', 'bad');
+  buzz(60);
+}
+function startJob(v) {
+  const inc = v.job;
+  if (!inc || inc.done || inc.state === 'failed') { v.job = null; return false; }
+  const road = incidentRoad(inc);
+  if (!road) { v.job = null; return false; }
+  const cx = Math.round(v.fx), cy = Math.round(v.fy);
+  if (cx === road.x && cy === road.y) {
+    v.state = 'work';
+    v.workT = inc.type === 'fire' ? 5.5 : 4.2;
+    return true;
+  }
+  const path = bfsPath(cx, cy, road.x, road.y);
+  if (!path || !path.length) { v.job = null; return false; }
+  v.path = path;
+  const nx = v.path.shift();
+  v.tx = nx.x; v.ty = nx.y; v.p = 0;
+  v.state = 'job';
+  return true;
+}
+function finishJob(v) {
+  const inc = v.job;
+  v.job = null;
+  if (inc) resolveIncident(inc);
+  const road = v.home ? doorRoad(v.home.ax, v.home.ay, sizeOf(v.home), v.home.dir) : null;
+  if (road && v.home) {
+    const path = bfsPath(Math.round(v.fx), Math.round(v.fy), road.x, road.y);
+    v.state = 'return';
+    v.path = path || [];
+    if (v.path.length) { const nx = v.path.shift(); v.tx = nx.x; v.ty = nx.y; v.p = 0; }
+    else arrive(v);
+  } else {
+    v.state = 'drive'; v.steps = 8; pickNext(v, false);
+  }
+}
+function updateIncidents(dt) {
+  for (let i = INC.list.length - 1; i >= 0; i--) {
+    const inc = INC.list[i];
+    if (inc.done) {
+      inc.fade -= dt * 0.55;
+      if (inc.fade <= 0) INC.list.splice(i, 1);
+      continue;
+    }
+    inc.t += dt;
+    if (inc.t > inc.dur) { failIncident(inc); continue; }
+    if (!inc.veh) {
+      const need = INC_META[inc.type].kind;
+      const v = VEH.fleet.find(f => f.kind === need && f.home && !f.job);
+      if (v) {
+        v.job = inc; inc.veh = v; inc.state = 'active';
+        if (v.state === 'parked') v.wait = 0.3;
+      }
+    } else if (VEH.fleet.indexOf(inc.veh) < 0) {
+      inc.veh = null;
+    }
+  }
+  INC.next -= dt;
+  if (INC.next <= 0) {
+    INC.next = 38 + Math.random() * 26;
+    spawnIncident();
+  }
+}
+function drawIncidents() {
+  if (!INC.list.length) return;
+  for (const inc of INC.list) {
+    const a = inc.done ? Math.max(0, inc.fade) : 1;
+    if (a <= 0.02) continue;
+    const p = tileWorld(inc.x + inc.sz / 2, inc.y + inc.sz / 2);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.globalAlpha = a;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4 + inc.seed);
+    const rgb = inc.type === 'fire' ? '214,64,52' : inc.type === 'police' ? '61,139,255' : '214,60,60';
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.3 + 0.45 * pulse).toFixed(2) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const rr2 = 17 + pulse * 6;
+    ctx.ellipse(0, 5, rr2, rr2 * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (inc.type === 'fire' && !inc.done) {
+      smoke(ctx, 0, -26, time, inc.seed, 1.25);
+      for (let i = 0; i < 6; i++) {
+        const ph = (time * 2.4 + i * 1.7 + inc.seed) % 1;
+        const fx = Math.sin(time * 5.2 + i * 2.1) * 7 * (1 - ph);
+        const fy = -3 - ph * 26;
+        const r = 5.4 * (1 - ph * 0.6);
+        ctx.globalAlpha = a * (0.85 - ph * 0.45);
+        circle(ctx, fx, fy, r, i % 2 ? '#ff8a2b' : '#ffd15c');
+        circle(ctx, fx, fy - r * 0.3, r * 0.5, '#fff2b8');
+      }
+      ctx.globalAlpha = a;
+    }
+    const by = -56 - Math.sin(time * 2.4 + inc.seed) * 2.5;
+    ctx.fillStyle = 'rgba(255,255,255,.96)';
+    rr(ctx, -11, by - 11, 22, 22, 7);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,35,45,.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (inc.type === 'fire') {
+      ctx.fillStyle = '#e5533f';
+      ctx.beginPath();
+      ctx.moveTo(0, by - 6.5);
+      ctx.quadraticCurveTo(6, by - 1, 3.2, by + 5);
+      ctx.quadraticCurveTo(0, by + 8, -3.2, by + 5);
+      ctx.quadraticCurveTo(-6, by - 1, 0, by - 6.5);
+      ctx.fill();
+    } else if (inc.type === 'police') {
+      ctx.fillStyle = '#2f5f9e';
+      ctx.beginPath();
+      ctx.moveTo(0, by - 7); ctx.lineTo(6, by - 4); ctx.lineTo(6, by + 1);
+      ctx.quadraticCurveTo(6, by + 6, 0, by + 8);
+      ctx.quadraticCurveTo(-6, by + 6, -6, by + 1);
+      ctx.lineTo(-6, by - 4); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = '#d63c3c';
+      ctx.fillRect(-1.9, by - 7, 3.8, 14);
+      ctx.fillRect(-7, by - 1.9, 14, 3.8);
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
 /* =====================================================================
    LOOP
    ===================================================================== */
@@ -1653,18 +2239,24 @@ function tick(dt) {
   if (stats.net !== 0) {
     state.coins += stats.net / 60 * dt;
     if (state.coins < 0) state.coins = 0;
+    if (stats.net > 0) state.earned += stats.net / 60 * dt;
   }
   hudT += dt;
   if (hudT > 0.35) { hudT = 0; refreshHud(); }
 }
-let frameGap = 34;
+let frameGap = 34, misT = 0;
 function loop(ts) {
   const dt = lastT ? Math.min(0.06, (ts - lastT) / 1000) : 0.016;
   lastT = ts;
   time += dt;
   tick(dt);
   updateVehicles(dt);
-  const gap = VEH.moving > 0 ? frameGap : 140;
+  updateSky(dt);
+  updateIncidents(dt);
+  misT += dt;
+  if (misT > 0.5) { const md = misT; misT = 0; updateMissions(md); }
+  const busy = VEH.moving > 0 || INC.list.length > 0 || NIGHT > 0.02 || GOLD > 0.05;
+  const gap = busy ? frameGap : 140;
   if (needsDraw || ts - lastDraw > gap || ts < animUntil) {
     const t0 = performance.now();
     draw();
@@ -1824,6 +2416,15 @@ function arrive(v) {
     v.wait = 9 + Math.random() * 12;
     v.hidden = true;
     if (v.home) v.home.doorT = 0;
+  } else if (v.state === 'job') {
+    if (v.path && v.path.length) {
+      const n2 = v.path.shift();
+      v.tx = n2.x; v.ty = n2.y;
+    } else {
+      v.state = 'work';
+      v.workT = v.job && v.job.type === 'fire' ? 5.5 : 4.2;
+      v.path = null;
+    }
   } else if (v.state === 'return') {
     if (!v.path || !v.path.length) {
       v.state = 'enter';
@@ -1833,6 +2434,7 @@ function arrive(v) {
     const n = v.path.shift();
     v.tx = n.x; v.ty = n.y;
   } else {
+    if (v.job && startJob(v)) return;
     if (v.home) {
       if (v.steps-- <= 0) {
         const road = doorRoad(v.home.ax, v.home.ay, sizeOf(v.home), v.home.dir);
@@ -1867,8 +2469,16 @@ function updateVehicles(dt) {
   for (const v of all) {
     if (v.state === 'parked') {
       v.wait -= dt;
-      if (v.wait <= 0) launch(v);
+      if (v.wait <= 0 || v.job) launch(v);
       v.hidden = true;
+      continue;
+    }
+    if (v.state === 'work') {
+      v.workT -= dt;
+      v.hidden = false;
+      v.gx = v.fx; v.gy = v.fy;
+      moving++;
+      if (v.workT <= 0) finishJob(v);
       continue;
     }
     const dx = v.tx - v.fx, dy = v.ty - v.fy;
@@ -1951,6 +2561,32 @@ function drawVehicle(ctx, v) {
     ctx.fill();
   }
   ctx.restore();
+  // headlights in the dark
+  if (NIGHT > 0.12) {
+    const hx = wx + Math.cos(ang) * (L * 0.95), hy = wy + Math.sin(ang) * (L * 0.95);
+    const ox = -Math.sin(ang) * W * 0.62, oy = Math.cos(ang) * W * 0.62;
+    if (LIGHTS.length < 400) {
+      LIGHTS.push({ x: hx + ox, y: hy + oy, r: 13, a: 0.5 });
+      LIGHTS.push({ x: hx - ox, y: hy - oy, r: 13, a: 0.5 });
+    }
+  }
+  // water jet while putting a fire out
+  if (v.state === 'work' && v.job && v.kind === 'fire') {
+    const tp2 = tileWorld(v.job.x + v.job.sz / 2, v.job.y + v.job.sz / 2);
+    const dx2 = tp2.x - wx, dy2 = tp2.y - wy;
+    const dd = Math.hypot(dx2, dy2) || 1;
+    const nx2 = dx2 / dd, ny2 = dy2 / dd;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 7; i++) {
+      const ph = ((time * 1.5 + i * 0.16) % 1);
+      const px2 = wx + nx2 * (7 + ph * dd * 0.85) + Math.sin(time * 9 + i) * 2.2;
+      const py2 = wy - 9 + ny2 * (7 + ph * dd * 0.85) - ph * 5;
+      ctx.globalAlpha = 0.45 * (1 - ph);
+      circle(ctx, px2, py2, 2.4 - ph * 0.9, '#d8efff');
+    }
+    ctx.restore();
+  }
 }
 function drawVehicleLayer(ctx, list) {
   for (const v of list) if (!v.hidden) drawVehicle(ctx, v);
@@ -1970,6 +2606,8 @@ function boot() {
   renderCats();
   renderItems();
   bindUI();
+  if (!state.missions || !state.missions.length) seedMissions();
+  renderGoals();
   syncTraffic();
   syncFleet();
   setTimeout(updateHint, 700);
@@ -1983,7 +2621,9 @@ function boot() {
   }
   if (!had) setTimeout(() => toast('أهلاً! ابدأ ببناء طريق عشان المدينة تشتغل', 'good'), 900);
 }
-window.__city = { state, get stats() { return stats; }, DEFS, setTool, place, recompute, draw, cam, paintIcon, buildGround, refreshHud, openInfo, openSheet, save, load, GRID };
+window.__city = { state, get stats() { return stats; }, DEFS, setTool, place, recompute, draw, cam, paintIcon, buildGround, refreshHud, openInfo, openSheet, save, load, GRID,
+  get dayT() { return dayT; }, set dayT(v) { dayT = v; }, get night() { return NIGHT; },
+  INC, spawnIncident, updateIncidents, resolveIncident, failIncident, openGoals, renderGoals, seedMissions, updateSky };
 
 /* =====================================================================
    APP ICON (drawn with the same art, used to build icon-192/512.png)

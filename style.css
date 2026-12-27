@@ -269,3 +269,60 @@ button{font-family:inherit;cursor:pointer}
 .modal-confirm p{font-size:13px;line-height:1.7;text-align:center;margin:6px 4px 14px}
 .cf-actions{display:flex;gap:8px}
 .hidden{display:none}
+
+/* ---------------- sky: stars + moon ---------------- */
+.sky .stars{
+  position:absolute;inset:0;opacity:0;transition:opacity 1.4s ease;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 8%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 27% 15%, #fff, transparent),
+    radial-gradient(1.6px 1.6px at 41% 6%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 55% 12%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 68% 5%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 81% 14%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 92% 9%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 8% 21%, #fff, transparent),
+    radial-gradient(1.3px 1.3px at 34% 24%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 62% 22%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 88% 26%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 20% 31%, #fff, transparent),
+    radial-gradient(1.3px 1.3px at 47% 29%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 74% 33%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 95% 19%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 3% 34%, #fff, transparent);
+}
+.sky .orb{position:absolute;border-radius:50%;opacity:0;transition:opacity 1.4s ease;pointer-events:none}
+.sky .moon{
+  width:38px;height:38px;top:7%;right:17%;
+  background:radial-gradient(circle at 34% 30%,#fffdf3,#eae5cb 62%,#d2ccab);
+  box-shadow:0 0 26px 9px rgba(255,250,215,.30);
+}
+
+/* ---------------- goals panel ---------------- */
+#goalBtn{position:relative}
+#goalBtn .badge{
+  position:absolute;top:-5px;left:-5px;min-width:19px;height:19px;border-radius:10px;
+  background:#e5533f;color:#fff;font-size:11px;font-style:normal;font-weight:700;
+  display:grid;place-items:center;padding:0 4px;box-shadow:0 2px 6px rgba(160,40,30,.35);
+}
+#goalBtn .badge.hide{display:none}
+#goals{
+  position:fixed;z-index:26;left:10px;right:10px;bottom:calc(var(--safe-b) + 92px);
+  background:#fff;border-radius:22px;padding:10px 14px 12px;box-shadow:var(--sh);
+  transform:translateY(14px);opacity:0;transition:transform .22s ease,opacity .22s ease;
+}
+#goals.show{transform:none;opacity:1}
+#goals.hidden{display:none}
+.goals-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.goals-head h3{margin:0;font-size:15px;font-weight:700}
+.goal{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.goal:first-child{border-top:none}
+.goal .g-ico{width:32px;height:32px;flex:0 0 auto;border-radius:11px;display:grid;place-items:center;background:#eef4f7;color:#4a7fa5}
+.goal .g-ico svg{width:17px;height:17px}
+.goal .g-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.goal .g-txt{font-size:12.5px;font-weight:600;line-height:1.35}
+.goal .g-bar{height:5px;border-radius:3px;background:#eef2f5;overflow:hidden}
+.goal .g-bar i{display:block;height:100%;background:var(--green);border-radius:3px;transition:width .35s}
+.goal .g-rw{font-size:12px;font-weight:700;color:var(--amber);white-space:nowrap}
+.goal.done .g-txt{color:var(--green)}
+.goal.done .g-rw{color:var(--green)}
