@@ -326,3 +326,64 @@ button{font-family:inherit;cursor:pointer}
 .goal .g-rw{font-size:12px;font-weight:700;color:var(--amber);white-space:nowrap}
 .goal.done .g-txt{color:var(--green)}
 .goal.done .g-rw{color:var(--green)}
+
+/* ---------------- hud tools row ---------------- */
+#hud .row.tools{justify-content:flex-start;gap:6px;margin-top:2px}
+.tchip{
+  width:38px;height:34px;border:none;border-radius:12px;background:var(--card);
+  box-shadow:var(--sh);color:#4a6070;display:grid;place-items:center;font-size:13px;font-weight:800;
+  padding:0;
+}
+.tchip svg{width:18px;height:18px}
+.tchip b{font-size:13px;font-weight:800}
+.tchip.paused{background:#e5533f;color:#fff}
+.tchip:disabled{opacity:.45}
+
+/* ---------------- manage panel ---------------- */
+#manage{
+  position:fixed;z-index:28;left:8px;right:8px;bottom:calc(var(--safe-b) + 8px);
+  max-height:78vh;display:flex;flex-direction:column;
+  background:#fff;border-radius:24px;box-shadow:var(--sh);
+  transform:translateY(16px);opacity:0;transition:transform .22s ease,opacity .22s ease;
+}
+#manage.show{transform:none;opacity:1}
+#manage.hidden{display:none}
+.m-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 6px;flex:0 0 auto}
+.m-head h3{margin:0;font-size:16px}
+.m-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px 16px}
+.m-sec{border-top:1px solid var(--line);padding:12px 0 4px}
+.m-sec:first-child{border-top:none}
+.m-row{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:8px}
+.m-row b{font-weight:800;color:var(--green)}
+.m-note{font-size:11.5px;color:var(--ink2);margin-top:6px}
+#taxRange{width:100%;accent-color:#2f9e6b;height:26px}
+.m-btns{display:flex;gap:8px}
+.mbtn{
+  flex:1;height:40px;border:none;border-radius:13px;background:#2f9e6b;color:#fff;
+  font-size:13px;font-weight:700;font-family:inherit;
+}
+.mbtn.ghost{background:#eef4f7;color:#4a6070}
+.mbtn:disabled{opacity:.45}
+.demand{display:flex;flex-direction:column;gap:8px}
+.dbar{display:flex;align-items:center;gap:8px;font-size:12px}
+.dbar span{width:44px;color:var(--ink2)}
+.dtrack{position:relative;flex:1;height:8px;border-radius:4px;background:#eef2f5;overflow:hidden}
+.dtrack i{position:absolute;top:0;bottom:0;border-radius:4px;transition:width .3s}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-bottom:10px}
+.srow{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px dashed #eef2f5}
+.srow b{font-weight:800}
+#chart{width:100%;height:74px;display:block;margin:4px 0 2px}
+.achlist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.ach{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:12px;background:#f5f8fa;opacity:.55}
+.ach.on{background:#eaf7f0;opacity:1}
+.ach b{font-size:12.5px}
+.ach.on b{color:#248a5c}
+.ach span{font-size:11px;color:var(--ink2)}
+
+/* ---------------- first run tutorial ---------------- */
+.tut{position:fixed;inset:0;z-index:40;background:rgba(8,22,32,.42);display:grid;place-items:center;padding:22px}
+.tut.hidden{display:none}
+.tut-card{background:#fff;border-radius:22px;padding:18px 18px 16px;max-width:330px;box-shadow:0 12px 40px rgba(8,24,36,.35)}
+.tut-card h3{margin:0 0 10px;font-size:17px}
+.tut-card ol{margin:0 0 14px;padding-inline-start:18px;font-size:13px;line-height:1.9;color:var(--ink2)}
+.tut-card .mbtn{width:100%}

@@ -56,6 +56,15 @@
       <div class="track"><i id="waterBar"></i></div>
     </div>
   </div>
+  <div class="row tools">
+    <button id="speedBtn" class="tchip" aria-label="سرعة اللعبة"><b id="speedTxt">1×</b></button>
+    <button id="statBtn" class="tchip" aria-label="إدارة وإحصائيات">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    </button>
+    <button id="undoBtn" class="tchip" aria-label="تراجع" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14H8"/></svg>
+    </button>
+  </div>
 </div>
 
 <div id="hint" class="hint"></div>
@@ -123,6 +132,53 @@
   <div id="goalsList" class="goals-list"></div>
 </section>
 
+<section id="manage" class="hidden">
+  <div class="m-head">
+    <h3>إدارة المدينة</h3>
+    <button id="manageClose" class="icon-btn" aria-label="قفل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="m-body">
+    <div class="m-sec">
+      <div class="m-row"><span>نسبة الضرايب</span><b id="taxVal">8%</b></div>
+      <input id="taxRange" type="range" min="0" max="20" step="1" value="8">
+      <div class="m-note" id="taxNote">—</div>
+    </div>
+    <div class="m-sec">
+      <div class="m-row"><span>قروض</span><b id="debtVal">مفيش قروض</b></div>
+      <div class="m-btns">
+        <button id="loanBtn" class="mbtn">اقترض 5,000</button>
+        <button id="repayBtn" class="mbtn ghost">سداد كامل</button>
+      </div>
+    </div>
+    <div class="m-sec">
+      <div class="m-row"><span>الطلب على البناء</span></div>
+      <div id="demandBars" class="demand"></div>
+    </div>
+    <div class="m-sec">
+      <div id="statGrid" class="sgrid"></div>
+      <canvas id="chart" width="620" height="150"></canvas>
+    </div>
+    <div class="m-sec">
+      <div class="m-row"><span>الإنجازات</span><b id="achCount">0/12</b></div>
+      <div id="achList" class="achlist"></div>
+    </div>
+  </div>
+</section>
+
+<div id="tut" class="tut hidden">
+  <div class="tut-card">
+    <h3>أهلاً في باني المدينة</h3>
+    <ol>
+      <li>ابدأ ببناء طريق من زر «بناء».</li>
+      <li>ابني بيوت جنب الطريق عشان يجيلك سكان.</li>
+      <li>وصّل كهرباء ومياه، وبعدها الخدمات والطوارئ.</li>
+    </ol>
+    <button id="tutOk" class="mbtn">تمام، يلا نبدأ</button>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <!-- ================= SETTINGS ================= -->
@@ -132,6 +188,7 @@
     <div class="modal-body" id="modalBody">
       <button class="mrow" id="btnResume"><span>استئناف اللعب</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <button class="mrow" id="btnSound"><span>الأصوات</span><b id="soundState">مقفولة</b></button>
+      <button class="mrow" id="btnShare"><span>شارك صورة المدينة</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></button>
       <button class="mrow danger" id="btnReset"><span>ابدأ مدينة جديدة</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
       <div class="about">
         <b>باني المدينة</b>
