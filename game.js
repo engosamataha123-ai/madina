@@ -171,7 +171,7 @@ function newState() {
     tax: 8, debt: 0, ach: [], firesOut: 0, incidents: 0, hist: [], day: 0,
     ground: {}, cityName: '', pal: 0, roadCol: 0, paveCol: 0, flagCol: 0, pol: {},
     inv: { steel: 0, wood: 0, plastic: 0, food: 0, clothes: 0, furniture: 0 },
-    keys: 0, gems: 0, plat: 0, done: 0, orders: [], prodT: 20, land: 0
+    keys: 0, gems: 0, plat: 0, done: 0, orders: [], prodT: 20, land: 0, tolls: 0
   };
 }
 let state = newState();
@@ -309,7 +309,7 @@ function save() {
       gnd: state.ground, cname: state.cityName || '', pal: state.pal | 0,
       rd: state.roadCol | 0, pv: state.paveCol | 0, fc: state.flagCol | 0, pol: state.pol || {},
       inv: state.inv, keys: state.keys | 0, gems: state.gems | 0,
-      plat: state.plat | 0, done: state.done | 0, land: state.land | 0,
+      plat: state.plat | 0, done: state.done | 0, land: state.land | 0, tolls: state.tolls | 0,
       ord: (state.orders || []).map(o => [o.need, o.coins, o.keys, o.gems]),
       t: Date.now()
     }));
@@ -360,6 +360,7 @@ function load(sl) {
     state.gems = d.gems | 0;
     state.plat = d.plat | 0;
     state.land = (typeof d.land === 'number') ? (d.land | 0) : 15;
+    state.tolls = d.tolls | 0;
     state.done = d.done | 0;
     if (Array.isArray(d.ord) && d.ord.length) {
       state.orders = d.ord.filter(o => Array.isArray(o) && o[0]).map(o => ({ need: o[0], coins: o[1] | 0, keys: o[2] | 0, gems: o[3] | 0 }));
@@ -956,6 +957,16 @@ function drawRoad(ctx, conn, gx, gy) {
     if (!(conn & 2)) { poly(ctx, R2, railD); poly(ctx, [L(-.5,-.5), L(-.47,-.5), L(-.47,.5), L(-.5,.5)], rail); }
     if (!(conn & 4)) { poly(ctx, R3, railD); poly(ctx, [L(-.5,.47), L(.5,.47), L(.5,.5), L(-.5,.5)], rail); }
     if (!(conn & 8)) { poly(ctx, R4, railD); poly(ctx, [L(-.5,-.5), L(.5,-.5), L(.5,-.47), L(-.5,-.47)], rail); }
+    const c1 = L(0, 0);
+    ctx.strokeStyle = 'rgba(64,80,92,.72)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(c1.x - 13, c1.y + 2); ctx.lineTo(c1.x - 13, c1.y - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c1.x + 13, c1.y + 2); ctx.lineTo(c1.x + 13, c1.y - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c1.x - 14.5, c1.y - 19); ctx.lineTo(c1.x + 14.5, c1.y - 19); ctx.stroke();
+    ctx.fillStyle = '#e8c25a';
+    rr(ctx, c1.x - 6, c1.y - 18.4, 12, 6, 1.4); ctx.fill();
+    ctx.fillStyle = '#8a6d20';
+    rr(ctx, c1.x - 1.2, c1.y - 17.4, 2.4, 4, 0.8); ctx.fill();
     ctx.restore();
   }
 }
@@ -1882,12 +1893,18 @@ function producers() {
   }
   return { raw: raw, shop: shop };
 }
+function prodWeather() {
+  const r = WX.rain || 0;
+  if (r > 0.55) return 1.45;
+  if (r > 0.12) return 1.22;
+  return 1;
+}
 function produceTick(dt) {
   if (state.prodT === undefined) state.prodT = 20;
   state.prodT -= dt;
   if (state.prodT > 0) return;
   const pr = producers();
-  state.prodT = pr.raw + pr.shop > 0 ? 18 : 30;
+  state.prodT = (pr.raw + pr.shop > 0 ? 18 : 30) * prodWeather();
   if (!pr.raw && !pr.shop) return;
   state.cyc = ((state.cyc | 0) + 1) % 2;
   for (let i = 0; i < Math.min(8, pr.raw * 2); i++) {
@@ -1895,17 +1912,71 @@ function produceTick(dt) {
     addMat(k, 1);
   }
   if (state.cyc === 0) {
+    let made = 0;
     for (let i = 0; i < Math.min(6, pr.shop); i++) {
       let src = null;
       for (const k of RAW_KEYS) if (matCount(k) > 0) { src = k; break; }
       if (!src) break;
       addMat(src, -1);
       addMat(GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0], 1);
+      made++;
     }
+    if (made) spawnDelivery();
   }
   if (ordersOpen) renderOrders();
   if (typeof refreshMatChip === 'function') refreshMatChip();
 }
+function shopList() {
+  const shops = [], srcs = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const t = tileAt(x, y);
+    if (!t || !isAnchor(t, x, y)) continue;
+    const d = DEFS[t.t];
+    if (!d) continue;
+    if (d.shop) shops.push(t);
+    if (d.raw) srcs.push(t);
+  }
+  return { shops: shops, srcs: srcs };
+}
+function doorRoadTile(b) {
+  if (!b) return null;
+  const sz = sizeOf(b);
+  const cands = [];
+  for (let i = 0; i < sz; i++) {
+    cands.push([b.ax + sz, b.ay + i], [b.ax - 1, b.ay + i], [b.ax + i, b.ay + sz], [b.ax + i, b.ay - 1]);
+  }
+  for (let i = 0; i < cands.length; i++) {
+    const t = tileAt(cands[i][0], cands[i][1]);
+    if (t && t.t === 'road') return { x: cands[i][0], y: cands[i][1] };
+  }
+  return null;
+}
+function spawnDelivery() {
+  if (!VEH || !VEH.cars) return null;
+  if (VEH.cars.length > 34) return null;
+  const L = shopList();
+  if (!L.shops.length || !L.srcs.length) return null;
+  const shop = L.shops[(Math.random() * L.shops.length) | 0];
+  const src = L.srcs[(Math.random() * L.srcs.length) | 0];
+  const a = doorRoadTile(src), b = doorRoadTile(shop);
+  if (!a || !b) return null;
+  const path = bfsPath(a.x, a.y, b.x, b.y);
+  if (!path || !path.length) return null;
+  const v = newVeh('truck', a.x, a.y);
+  v.state = 'deliver';
+  v.hidden = false;
+  v.fx = a.x; v.fy = a.y; v.gx = a.x; v.gy = a.y;
+  v.ox = 0; v.oy = 0; v.pox = 0; v.poy = 0;
+  v.p = 0;
+  v.path = path;
+  const n0 = v.path.shift();
+  aim(v, n0.x, n0.y);
+  v.cargo = GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0];
+  v.deliv = true;
+  VEH.cars.push(v);
+  return v;
+}
+
 function newOrder() {
   const kinds = [];
   const pool = RAW_KEYS.concat(GOOD_KEYS);
@@ -4243,9 +4314,12 @@ function renderOrders() {
   const pr = producers();
   if ($('matRate')) $('matRate').textContent = pr.raw + ' مصنع · ' + pr.shop + ' محل';
   if ($('matNote')) {
-    $('matNote').textContent = (pr.raw || pr.shop)
+    const wf = prodWeather();
+    const wTxt = wf > 1.4 ? ' · مطر غزير: الإنتاج أبطأ ٤٥٪' : (wf > 1.1 ? ' · مطر: الإنتاج أبطأ ٢٢٪' : '');
+    const tTxt = (state.tolls | 0) ? ' · رسوم الجسر: ' + fmt(state.tolls * 2) : '';
+    $('matNote').textContent = ((pr.raw || pr.shop)
       ? 'كل دورة بتطلع مواد من المصانع، والمحلات بتحوّل المواد لمنتجات.'
-      : 'ابنِ مصنع أو ورشة عشان تطلع مواد، ومحل عشان يحوّلها لمنتجات.';
+      : 'ابنِ مصنع أو ورشة عشان تطلع مواد، ومحل عشان يحوّلها لمنتجات.') + wTxt + tTxt;
   }
   const list = $('ordList');
   if (list) {
@@ -4865,11 +4939,18 @@ function rushHour() {
 }
 function syncTraffic() {
   const density = Math.round(stats.pop / 65) + Math.round(roadCount() / 16) + (rushHour() ? 2 : 0);
-  const want = Math.max(0, Math.min(9, density));
+  const want = Math.max(0, Math.min(7, density));
   if (roadCount() >= 24 && (!BUS.veh || BUS.stops.length < 2)) planBusRoute();
+  const civ = VEH.cars.filter(v => !v.deliv);
   let guard = 0;
-  while (VEH.cars.length < want && guard++ < 14) { if (!spawnCar()) break; }
-  while (VEH.cars.length > want) VEH.cars.pop();
+  while (civ.length < want && guard++ < 14) { if (!spawnCar()) break; }
+  if (civ.length > want) {
+    let drop = civ.length - want;
+    VEH.cars = VEH.cars.filter(v => {
+      if (drop > 0 && !v.deliv && v !== BUS.veh) { drop--; return false; }
+      return true;
+    });
+  }
 }
 function syncFleet() {
   VEH.fleet = VEH.fleet.filter(v => v.home && state.tiles[idx(v.home.ax, v.home.ay)] === v.home);
@@ -4924,7 +5005,7 @@ function planBusRoute() {
   BUS.stops = stops;
   if (!BUS.veh) {
     const v = newVeh('bus', stops[0].x, stops[0].y);
-    v.bus = true; v.stopIdx = 0; v.state = 'buswait'; v.wait = 2; v.hidden = false;
+    v.bus = true; v.stopIdx = 0; v.state = 'buswait'; v.wait = 0.2; v.hidden = false;
     BUS.veh = v;
     VEH.cars.push(v);
   }
@@ -4934,7 +5015,7 @@ function busNext(v) {
   v.stopIdx = (v.stopIdx + 1) % BUS.stops.length;
   const st = BUS.stops[v.stopIdx];
   const path = bfsPath(Math.round(v.fx), Math.round(v.fy), st.x, st.y);
-  if (!path || !path.length) { v.state = 'buswait'; v.wait = 3; return; }
+  if (!path || !path.length) { v.state = 'buswait'; v.wait = 0.6; return; }
   v.path = path;
   const nx = v.path.shift();
   aim(v, nx.x, nx.y);
@@ -5037,9 +5118,12 @@ function arrive(v) {
     v.hidden = true;
     v.ox = 0; v.oy = 0; v.pox = 0; v.poy = 0;
     if (v.home) v.home.doorT = 0;
+  } else if (v.state === 'deliver') {
+    if (v.path && v.path.length) { const n4 = v.path.shift(); aim(v, n4.x, n4.y); }
+    else { v.hidden = true; v.state = 'gone'; v.dead = true; }
   } else if (v.state === 'busdrive') {
     if (v.path && v.path.length) { const n3 = v.path.shift(); aim(v, n3.x, n3.y); }
-    else { v.state = 'buswait'; v.wait = 3.4; v.path = null; }
+    else { v.path = null; busNext(v); }
   } else if (v.state === 'job') {
     if (v.path && v.path.length) {
       const n2 = v.path.shift();
@@ -5145,23 +5229,37 @@ function updateVehicles(dt) {
     const dx = v.tx - v.fx, dy = v.ty - v.fy;
     const dist = Math.hypot(dx, dy) || 1;
     const K = KIND[v.kind] || KIND.car;
-    let sf = 1;
+    let sf = 1, lead = 9;
     if (v.state !== 'leave' && v.state !== 'enter') {
       const cx = Math.round(v.fx), cy = Math.round(v.fy);
       if (!K.em && v.p > 0.3 && roadDegree(cx, cy) >= 3) sf *= 0.7;
-      const lead = leadAhead(v);
-      if (lead < 0.34) sf = 0;
-      else if (lead < 0.72) sf *= 0.32;
-      else if (lead < 1.1) sf *= 0.66;
+      lead = leadAhead(v);
+      if (lead < 0.34) sf *= 0.16;
+      else if (lead < 0.72) sf *= 0.44;
+      else if (lead < 1.1) sf *= 0.74;
       const tx0 = Math.round(v.tx), ty0 = Math.round(v.ty);
       if (!K.em && isRoad(tx0, ty0) && roadDegree(tx0, ty0) >= 3 && v.p > 0.62) {
         const st2 = lightState(tx0, ty0);
         const axisX = Math.abs(v.tx - v.fx) >= Math.abs(v.ty - v.fy);
         const mine = axisX ? st2.x : st2.y;
-        if (mine === 2 && v.p > 0.70) sf = 0;
-        else if (mine === 1 && v.p > 0.82) sf = Math.min(sf, 0.45);
+        if (mine === 2 && v.p > 0.70) sf = Math.min(sf, 0.55);
+        else if (mine === 1 && v.p > 0.82) sf = Math.min(sf, 0.72);
       }
       if (WX.rain > 0.1) sf *= 1 - 0.22 * WX.rain;
+      if (!K.em) {
+        const bx = Math.round(v.gx), by = Math.round(v.gy);
+        const onBr = isRoad(bx, by) && state.ground && state.ground[by * GRID + bx] === 'g_water';
+        if (onBr) {
+          const tkey = bx * 100 + by;
+          if (v.tollKey !== tkey) {
+            v.tollKey = tkey;
+            state.coins += 2;
+            state.tolls = (state.tolls | 0) + 1;
+            if (state.tolls % 12 === 0) { toast('رسوم الجسر: +' + fmt(2 * 12) + ' عملة', 'good'); }
+          }
+          sf *= 0.86;
+        } else v.tollKey = 0;
+      }
       if (emNear && emNear !== v && !K.em) {
         const ddx = emNear.gx - v.gx, ddy = emNear.gy - v.gy;
         const dd = Math.hypot(ddx, ddy);
@@ -5171,6 +5269,7 @@ function updateVehicles(dt) {
         }
       }
     }
+    if (sf < 0.16 && v.state !== 'leave' && v.state !== 'enter') sf = 0.16;
     v.pull = Math.max(0, v.pull - dt * 0.45);
     v.brake = sf < 0.55 ? 1 : Math.max(0, v.brake - dt * 3);
     v.p += dt * v.speed * sf / dist;
@@ -5178,6 +5277,13 @@ function updateVehicles(dt) {
     const bl = Math.min(1, v.p / 0.34);
     v.ox = v.pox + (v.tox - v.pox) * bl;
     v.oy = v.poy + (v.toy - v.poy) * bl;
+    const swT = (lead < 0.62 && v.state !== 'leave' && v.state !== 'enter') ? 0.13 : 0;
+    v.sw = (v.sw || 0) + (swT - (v.sw || 0)) * Math.min(1, dt * 3);
+    if (v.sw > 0.004) {
+      const dl = dist || 1;
+      v.ox += (-dy / dl) * v.sw;
+      v.oy += (dx / dl) * v.sw;
+    }
     v.gx = v.fx + (v.tx - v.fx) * v.p;
     v.gy = v.fy + (v.ty - v.fy) * v.p;
     const tgt = Math.atan2(((v.tx - v.fx) + (v.ty - v.fy)) * TH / 2, ((v.tx - v.fx) - (v.ty - v.fy)) * TW / 2);
@@ -5188,6 +5294,11 @@ function updateVehicles(dt) {
     else v.ang = (v.ang || 0) + da * Math.min(1, dt * 11);
     v.hidden = false;
     moving++;
+  }
+  if (VEH.cars.length) {
+    let anyDead = false;
+    for (const v of VEH.cars) if (v.dead) { anyDead = true; break; }
+    if (anyDead) VEH.cars = VEH.cars.filter(v => !v.dead);
   }
   VEH.moving = moving;
   updatePeds(dt);
@@ -5562,6 +5673,8 @@ window.__city = { get state() { return state; }, get stats() { return stats; }, 
   cityLevel: cityLevel, refreshEdge: refreshEdge, drawBubbles: drawBubbles,
   buildMs: buildMs, buildLeft: buildLeft, checkBuilds: checkBuilds, underBuild: underBuild,
   PLOTS: PLOTS, buyPlot: buyPlot, lockedAt: lockedAt, stripCells: stripCells, upMs: upMs,
+  spawnDelivery: spawnDelivery, prodWeather: prodWeather, shopList: shopList,
+  syncTraffic: syncTraffic, WX: () => WX,
   openLand: openLand, closeLand: closeLand, renderLand: renderLand,
   INC, spawnIncident, updateIncidents, resolveIncident, failIncident, openGoals, renderGoals, seedMissions, updateSky,
   PED, syncPeds, updatePeds, setSpeed, get speed() { return gspeed; }, undoLast, openManage, renderManage, checkAch, ACH,
