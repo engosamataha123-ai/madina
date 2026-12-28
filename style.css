@@ -493,3 +493,9 @@ button{font-family:inherit;cursor:pointer}
   display:flex;align-items:center;gap:7px;white-space:nowrap}
 .incchip.hidden{display:none}
 .incchip b{font-size:13px}
+
+#miniWrap{position:fixed;left:8px;bottom:108px;z-index:6;width:104px;
+  background:rgba(255,255,255,.9);border-radius:16px;padding:6px 6px 4px;
+  box-shadow:0 4px 14px rgba(20,40,60,.20);display:flex;flex-direction:column;align-items:center;gap:2px}
+#mini{width:92px;height:92px;border-radius:10px;display:block}
+#miniSeason{font:800 10px system-ui,-apple-system,sans-serif;color:#4a5a66}

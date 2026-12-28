@@ -131,6 +131,9 @@ const DEFS = {
             jobs: 14, unlock: 15, raw: 'crops', desc: 'بتطلّع محاصيل للأكل' },
   quarry: { name: 'محجر', cat: 'ind', cost: 1100, upkeep: 9, power: 8, water: 6, income: 40,
             jobs: 18, pollute: 3, unlock: 70, raw: 'stone', desc: 'بيطلّع حجر للبناء' },
+  trainstation: { name: 'محطة قطار', cat: 'svc', cost: 4800, upkeep: 34, power: 16, water: 8,
+            radius: 6, happy: true, income: 120, unlock: 170, size: 2, landmark: 1,
+            desc: 'قطار بيدخل ويطلع من المحطة — سعادة ودخل' },
   pharmacy: { name: 'صيدلية', cat: 'com', cost: 420, upkeep: 3, power: 3, water: 2, income: 34,
             radius: 2, happy: true, unlock: 25, desc: 'دوا وسعادة للسكان' },
   postoffice: { name: 'مكتب بريد', cat: 'com', cost: 650, upkeep: 5, power: 4, water: 2, income: 44,
@@ -2055,6 +2058,8 @@ function spawnDelivery(shopTile, cargo, good) {
   v.good = good || GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0];
   v.deliv = true;
   v.shopTile = shop;
+  v.srcRoad = a;
+  v.empty = false;
   VEH.cars.push(v);
   return v;
 }
@@ -2491,6 +2496,38 @@ function drawFurnShow(ctx) {
   ctx.fillStyle = '#a5704a';
   rr(ctx, 4, -5, 7, 4, 1.4); ctx.fill();
 }
+function drawTrainStation(ctx) {
+  diamond(ctx, 0.01, '#c2bcae');
+  poly(ctx, [L(-.48, .18), L(.48, .18), L(.48, .34), L(-.48, .34)], '#8d949a');
+  poly(ctx, [L(-.48, .20), L(.48, .20), L(.48, .22), L(-.48, .22)], '#5f666c');
+  const p = drawBox(ctx, -0.40, -0.40, 0.30, 0.10, 20, '#efe7d6');
+  poly(ctx, wallQuad(p.D, p.C, 0.10, 0.90, 3, 12), '#a9c6d8');
+  poly(ctx, wallQuad(p.B, p.C, 0.10, 0.90, 3, 12), '#96b4c8');
+  gableRoof(ctx, p, 9, '#7c8c99', '#697986', '#8d9ca8');
+  const c = L(0.5, 0.5);
+  ctx.fillStyle = '#dfe4e6';
+  rr(ctx, c.x - 30, c.y - 14, 60, 7, 2); ctx.fill();
+  ctx.fillStyle = '#c2c9cd';
+  for (let i = 0; i < 6; i++) ctx.fillRect(c.x - 28 + i * 10, c.y - 20, 3, 7);
+  const ph = (time * 0.18) % 1;
+  const tx = c.x - 34 + ph * 68;
+  ctx.save();
+  ctx.translate(tx, c.y - 22);
+  ctx.fillStyle = 'rgba(30,45,55,.18)';
+  rr(ctx, -17, 5, 34, 3, 1.5); ctx.fill();
+  ctx.fillStyle = '#2f4a5c';
+  rr(ctx, -17, -8, 34, 13, 3); ctx.fill();
+  ctx.fillStyle = '#3f6478';
+  rr(ctx, -17, -8, 34, 4.4, 2.2); ctx.fill();
+  ctx.fillStyle = '#bfe3f2';
+  for (let i = 0; i < 4; i++) { rr(ctx, -13 + i * 7, -5.6, 4.4, 3.6, 1); ctx.fill(); }
+  ctx.fillStyle = '#e8c25a';
+  rr(ctx, -19, -3, 2.4, 2.8, 0.8); ctx.fill();
+  circle(ctx, -10, 6, 2.2, '#22292f');
+  circle(ctx, 10, 6, 2.2, '#22292f');
+  ctx.restore();
+  if (NIGHT > 0.25) { ctx.globalAlpha = 0.45 * NIGHT; circle(ctx, tx, c.y - 20, 8, '#ffe9a8'); ctx.globalAlpha = 1; }
+}
 function drawPharmacy(ctx) {
   diamond(ctx, 0.01, '#bdb6a6');
   const p = drawBox(ctx, -0.30, -0.26, 0.30, 0.24, 13, '#eef3f2');
@@ -2770,6 +2807,7 @@ const ART = {
   farm: [drawFarm, drawFarm, drawFarm],
   quarry: [drawQuarry, drawQuarry, drawQuarry],
   furnshow: [drawFurnShow, drawFurnShow, drawFurnShow],
+  trainstation: [drawTrainStation, drawTrainStation, drawTrainStation],
   pharmacy: [drawPharmacy, drawPharmacy, drawPharmacy],
   postoffice: [drawPostOffice, drawPostOffice, drawPostOffice],
   court: [drawCourt, drawCourt, drawCourt],
@@ -2964,7 +3002,8 @@ function buildGround() {
       const buildable = x >= 0 && y >= 0 && x < GRID && y < GRID;
       const locked = buildable && lockedAt(x, y);
       const hv = hash2(x + 40, y + 40);
-      let base = buildable ? '#a2d07a' : '#8fbe6b';
+      const SN = season();
+      let base = buildable ? SN.grass : SN.out;
       let gid = null;
       if (buildable && state.ground) gid = state.ground[y * GRID + x];
       if (gid && GROUND[gid]) base = GROUND[gid].col;
@@ -3432,6 +3471,77 @@ function drawNetLegend() {
   ctx.restore();
 }
 
+function drawHaze() {
+  const hz = Math.min(1, (stats.pollution || 0) / 2.2);
+  if (hz < 0.12) return;
+  ctx.save();
+  applyWorld();
+  for (const it of drawList) {
+    const d = DEFS[it.t.t];
+    if (!d || !d.pollute) continue;
+    if (underBuild(it.t)) continue;
+    const p = tileWorld(it.x + 0.5, it.y + 0.5);
+    if (p.x < VB.l || p.x > VB.r || p.y < VB.t || p.y > VB.b) continue;
+    const r = (d.pollute * 9 + 12);
+    const gr = ctx.createRadialGradient(p.x, p.y - 8, 2, p.x, p.y - 8, r);
+    gr.addColorStop(0, 'rgba(120,110,96,' + (0.20 * hz).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(120,110,96,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(p.x, p.y - 8, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+let miniT = 0;
+function drawMini() {
+  const cv = $('mini');
+  if (!cv) return;
+  const c2 = cv.getContext('2d');
+  const N = GRID, cell = cv.width / N;
+  c2.clearRect(0, 0, cv.width, cv.height);
+  const SN = season();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let col;
+    if (lockedAt(x, y)) col = '#5b6455';
+    else {
+      const t = state.tiles[y * N + x];
+      if (!t) col = SN.grass;
+      else if (t.t === 'road') col = '#7c848a';
+      else if (t.t === 'res') col = '#7fc27a';
+      else if (t.t === 'com') col = '#6f9fd0';
+      else if (t.t === 'ind') col = '#b08a5a';
+      else if (t.t === 'svc') col = '#d06a5a';
+      else if (DEFS[t.t] && DEFS[t.t].cat === 'fun') col = '#a87ad0';
+      else col = '#8fbe6b';
+    }
+    c2.fillStyle = col;
+    c2.fillRect(x * cell, y * cell, cell + 0.4, cell + 0.4);
+  }
+  for (const inc of INC.list) {
+    if (inc.done) continue;
+    c2.fillStyle = '#ff4a3d';
+    c2.fillRect(inc.x * cell - 1, inc.y * cell - 1, cell + 2, cell + 2);
+  }
+  const vw = W / cam.z, vh = H / cam.z;
+  c2.strokeStyle = 'rgba(255,255,255,.95)';
+  c2.lineWidth = 1.6;
+  const x0 = ((cam.x - vw / 2) / (GRID * TW / 2) + 0.5) * cv.width;
+  const y0 = ((cam.y - vh / 2) / (GRID * TH / 2) + 0.5) * cv.height;
+  c2.strokeRect(x0, y0, vw / (GRID * TW / 2) * cv.width, vh / (GRID * TH / 2) * cv.height);
+  const se = $('miniSeason');
+  if (se) se.textContent = SN.n;
+}
+
+function drawSeasonWash() {
+  const w = season().wash;
+  if (!w) return;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = w;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 function drawNightWash() {
   if (NIGHT < 0.02 && GOLD < 0.03) return;
   ctx.save();
@@ -3602,6 +3712,10 @@ function draw() {
     if (it.t.t === 'road' && roadDegree(it.x, it.y) >= 3) drawTrafficLight(it.x, it.y, p);
     if (it.t.t === 'road') drawBusStop(it.x, it.y, p);
     if (it.t.dmg) drawDamageMark(it.t, it.sz);
+    if (DEFS[it.t.t] && DEFS[it.t.t].raw && !underBuild(it.t)) {
+      smoke(ctx, 4, -30, time + it.x * 0.7, 2, 0.55);
+      if (NIGHT > 0.2) { ctx.globalAlpha = 0.30 * NIGHT; circle(ctx, 4, -32, 2.2, '#ffb35c'); ctx.globalAlpha = 1; }
+    }
     ctx.restore();
   }
   while (vi < vs.length) { drawVehicle(ctx, vs[vi]); vi++; }
@@ -3625,6 +3739,8 @@ function draw() {
   drawIncidents();
   drawPar();
   ctx.restore();
+  drawHaze();
+  drawSeasonWash();
   drawNightWash();
   drawLights();
   drawCritters();
@@ -4101,6 +4217,15 @@ function bindUI() {
   $('ordBtn').addEventListener('click', function () { if (ordersOpen) closeOrders(); else openOrders(); });
   $('ordersClose').addEventListener('click', closeOrders);
   $('landClose').addEventListener('click', closeLand);
+  if ($('mini')) $('mini').addEventListener('click', function (ev) {
+    const cv = $('mini');
+    const r2 = cv.getBoundingClientRect();
+    const tx = Math.floor((ev.clientX - r2.left) / r2.width * GRID);
+    const ty = Math.floor((ev.clientY - r2.top) / r2.height * GRID);
+    cam.x = (tx + 0.5 - (ty + 0.5)) * TW / 2;
+    cam.y = (tx + 0.5 + ty + 0.5) * TH / 2;
+    beep(460, 0.05, 'sine', 0.03);
+  });
   if ($('incChip')) $('incChip').addEventListener('click', function () {
     const live = INC.list.filter(function (i) { return !i.done; });
     if (!live.length) return;
@@ -4251,8 +4376,21 @@ function drawRain() {
   ctx.restore();
 }
 
+const SEASONS = [
+  { n: 'الربيع', grass: '#a2d07a', out: '#8fbe6b', wash: 'rgba(140,210,120,0.05)' },
+  { n: 'الصيف', grass: '#9bc96b', out: '#8bb85f', wash: 'rgba(255,200,90,0.07)' },
+  { n: 'الخريف', grass: '#c2ad6a', out: '#ad9a5d', wash: 'rgba(214,140,60,0.09)' },
+  { n: 'الشتاء', grass: '#b4c4a4', out: '#a2b294', wash: 'rgba(150,190,230,0.10)' }
+];
+function seasonIdx() { return Math.floor(((state.day || 0) % 40) / 10) % 4; }
+function season() { return SEASONS[seasonIdx()]; }
 function newDay() {
+  const wasS = seasonIdx();
   state.day = (state.day || 0) + 1;
+  if (seasonIdx() !== wasS) {
+    gDirty = true;
+    toast('جوّا الموسم: ' + season().n, 'good');
+  }
   const chip = $('dayChip');
   if (chip) chip.textContent = DAY_NAMES[state.day % 7] + ' · يوم ' + (state.day + 1);
   if (state.day > 0 && state.day % 30 === 0) {
@@ -5060,6 +5198,8 @@ function tick(dt) {
     state.hist.push([Math.round(stats.pop), Math.round(stats.income), stats.happiness, Math.round(Math.min(1, stats.pollution || 0) * 100)]);
     if (state.hist.length > 120) state.hist.shift();
   }
+  miniT += dt;
+  if (miniT > 0.45) { miniT = 0; drawMini(); }
   consT += dt;
   if (consT > 0.5) { consT = 0; checkBuilds(); }
   pedT += dt;
@@ -5420,7 +5560,12 @@ function arrive(v) {
     if (v.home) v.home.doorT = 0;
   } else if (v.state === 'deliver') {
     if (v.path && v.path.length) { const n4 = v.path.shift(); aim(v, n4.x, n4.y); }
-    else { v.state = 'unload'; v.unloadT = 1.6; v.hidden = false; }
+    else if (!v.empty && v.srcRoad) {
+      const back = bfsPath(Math.round(v.fx), Math.round(v.fy), v.srcRoad.x, v.srcRoad.y);
+      if (back && back.length) {
+        v.state = 'unload'; v.unloadT = 1.4; v.empty = true;
+      } else { v.state = 'unload'; v.unloadT = 1.4; v.empty = true; }
+    } else { v.hidden = true; v.state = 'gone'; v.dead = true; }
   } else if (v.state === 'busdrive') {
     if (v.path && v.path.length) { const n3 = v.path.shift(); aim(v, n3.x, n3.y); }
     else { v.path = null; busNext(v); }
@@ -5514,7 +5659,13 @@ function updateVehicles(dt) {
       v.unloadT -= dt;
       v.hidden = false;
       v.gx = v.fx; v.gy = v.fy;
-      if (v.unloadT <= 0) { v.hidden = true; v.state = 'gone'; v.dead = true; }
+      if (v.unloadT <= 0) {
+        const back = v.srcRoad ? bfsPath(Math.round(v.fx), Math.round(v.fy), v.srcRoad.x, v.srcRoad.y) : null;
+        if (back && back.length) {
+          v.path = back; v.state = 'deliver'; v.empty = true;
+          const n5 = v.path.shift(); aim(v, n5.x, n5.y);
+        } else { v.hidden = true; v.state = 'gone'; v.dead = true; }
+      }
       continue;
     }
     if (v.state === 'buswait') {
@@ -6019,6 +6170,7 @@ window.__city = { get state() { return state; }, get stats() { return stats; }, 
   cityLevel: cityLevel, refreshEdge: refreshEdge, drawBubbles: drawBubbles,
   buildMs: buildMs, buildLeft: buildLeft, checkBuilds: checkBuilds, underBuild: underBuild,
   PLOTS: PLOTS, buyPlot: buyPlot, lockedAt: lockedAt, stripCells: stripCells, upMs: upMs,
+  season: season, seasonIdx: seasonIdx, drawMini: drawMini, SEASONS: SEASONS,
   spawnDelivery: spawnDelivery, prodWeather: prodWeather, shopList: shopList,
   syncTraffic: syncTraffic, WX: () => WX,
   openLand: openLand, closeLand: closeLand, renderLand: renderLand,
