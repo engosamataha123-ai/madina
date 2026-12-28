@@ -44,15 +44,18 @@ const DEFS = {
   res: { name: 'سكن', cat: 'res', levels: [
       { name: 'بيت سكني', cost: 120, pop: 14, power: 2, water: 2, income: 8 },
       { name: 'عمارة',    cost: 340, pop: 42, power: 6, water: 6, income: 26 },
-      { name: 'برج سكني', cost: 860, pop: 90, power: 14, water: 14, income: 60 } ] },
+      { name: 'برج سكني', cost: 860, pop: 90, power: 14, water: 14, income: 60,
+        mat: { steel: 4, wood: 3 } } ] },
   com: { name: 'تجاري', cat: 'com', levels: [
       { name: 'متجر',      cost: 280,  jobs: 6,  power: 4,  water: 2,  income: 16 },
       { name: 'مول',       cost: 720,  jobs: 18, power: 10, water: 5,  income: 44 },
-      { name: 'برج تجاري', cost: 1600, jobs: 40, power: 22, water: 10, income: 100 } ] },
+      { name: 'برج تجاري', cost: 1600, jobs: 40, power: 22, water: 10, income: 100,
+        mat: { steel: 3, plastic: 3 } } ] },
   ind: { name: 'صناعة', cat: 'ind', levels: [
       { name: 'ورشة',        cost: 420,  jobs: 12, power: 8,  water: 5,  income: 26 },
       { name: 'مصنع',        cost: 980,  jobs: 30, power: 18, water: 10, income: 66 },
-      { name: 'مجمع صناعي',  cost: 2100, jobs: 60, power: 34, water: 18, income: 140 } ] },
+      { name: 'مجمع صناعي',  cost: 2100, jobs: 60, power: 34, water: 18, income: 140,
+        mat: { steel: 4, wood: 2 } } ] },
   plaza:  { name: 'ساحة', cat: 'fun', cost: 180, upkeep: 2, radius: 3, happy: true,
             desc: 'ساحة مرصوفة بترفع السعادة' },
   grandpark: { name: 'حديقة كبيرة', cat: 'fun', cost: 900, upkeep: 8, radius: 6, happy: true, size: 2,
@@ -65,7 +68,7 @@ const DEFS = {
             income: 150, radius: 6, happy: true, unlock: 150, size: 2, landmark: 1,
             desc: 'علامة المدينة — سعادة ودخل للسكان' },
   factory: { name: 'مصنع كبير', cat: 'ind', cost: 2600, upkeep: 30, jobs: 90, power: 34,
-            water: 16, income: 210, unlock: 90, size: 2, pollute: 4,
+            water: 16, income: 210, unlock: 90, size: 2, pollute: 4, raw: 2,
             desc: 'صناعة كبيرة — وظايف ودخل عالي' },
   power:  { name: 'محطة كهرباء', cat: 'svc', cost: 900, supplyPower: 70, upkeep: 10,
             desc: 'بتوفّر 70 وحدة كهرباء' },
@@ -94,7 +97,7 @@ const DEFS = {
   mosque: { name: 'جامع', cat: 'fun', cost: 1100, upkeep: 8, radius: 6, happy: true, unlock: 55,
             desc: 'قبة ومنارة — سعادة واسعة حواليها' },
   cafe:   { name: 'كافيه', cat: 'com', cost: 320, upkeep: 2, power: 3, water: 3, income: 22,
-            radius: 2, happy: true, unlock: 30,
+            radius: 2, happy: true, unlock: 30, shop: 1,
             desc: 'قهوة على الرصيف — دخل وسعادة' },
   gas:    { name: 'محطة بنزين', cat: 'com', cost: 850, upkeep: 6, power: 4, water: 1, income: 46,
             unlock: 70, desc: 'بتخدم عربيات المدينة — دخل ثابت' },
@@ -111,13 +114,13 @@ const DEFS = {
   hotel: { name: 'فندق', cat: 'com', cost: 2400, upkeep: 18, power: 14, water: 9, income: 140,
             jobs: 20, unlock: 150, desc: 'دخل عالي من الزوار' },
   market: { name: 'سوق', cat: 'com', cost: 600, upkeep: 5, power: 4, water: 3, income: 40,
-            radius: 2, happy: true, unlock: 40, desc: 'دخل وسعادة حواليها' },
+            radius: 2, happy: true, unlock: 40, shop: 1, desc: 'دخل وسعادة حواليها' },
   bakery: { name: 'فرن', cat: 'com', cost: 380, upkeep: 3, power: 3, water: 2, income: 26,
-            unlock: 20, desc: 'دخل صغير ومضمون' },
+            unlock: 20, shop: 1, desc: 'دخل صغير ومضمون' },
   parking: { name: 'موقف عربيات', cat: 'com', cost: 300, upkeep: 2, income: 12, unlock: 30,
             desc: 'دخل بسيط بدون خدمات' },
   warehouse: { name: 'مخزن', cat: 'ind', cost: 700, upkeep: 6, power: 6, water: 2, income: 30,
-            jobs: 18, pollute: 1, unlock: 60, desc: 'وظايف ودخل وتلوث بسيط' },
+            jobs: 18, pollute: 1, unlock: 60, raw: 1, desc: 'وظايف ودخل وتلوث بسيط' },
   waterpark: { name: 'ألعاب مائية', cat: 'fun', cost: 3200, upkeep: 30, power: 16, water: 12,
             income: 70, radius: 6, happy: true, unlock: 220, desc: 'أكبر حاجة للترفيه' },
   lamp: { name: 'عمود نور', cat: 'decor', cost: 90, upkeep: 1, radius: 1, happy: true,
@@ -134,11 +137,19 @@ const DEFS = {
           desc: 'مظلة للركاب' },
   bin: { name: 'صندوق زبالة', cat: 'decor', cost: 30, radius: 1, happy: true, desc: 'نضافة' },
   flowerbed: { name: 'حوض ورد', cat: 'decor', cost: 60, radius: 1, happy: true, desc: 'ورد وألوان' },
-  kiosk: { name: 'كشك', cat: 'decor', cost: 200, upkeep: 1, income: 8, desc: 'كشك صغير بيدخل فلوس' },
+  kiosk: { name: 'كشك', cat: 'decor', cost: 200, upkeep: 1, income: 8, shop: 1, desc: 'كشك صغير بيدخل فلوس' },
   tree_oak: { name: 'شجرة', cat: 'decor', cost: 50, radius: 1, happy: true, desc: 'شجرة ظل' },
   tree_palm: { name: 'نخلة', cat: 'decor', cost: 70, radius: 1, happy: true, desc: 'نخلة' },
   tree_pine: { name: 'صنوبر', cat: 'decor', cost: 70, radius: 1, happy: true, desc: 'شجرة صنوبر' },
   hedge: { name: 'سور شجر', cat: 'decor', cost: 45, radius: 1, happy: true, desc: 'سور من الشجر' },
+  ferris: { name: 'عجلة فيريس', cat: 'fun', cost: 5200, upkeep: 34, power: 16, water: 6,
+            income: 170, radius: 7, happy: true, unlock: 180, size: 2, landmark: 1,
+            desc: 'أكبر معلم ترفيهي في المدينة' },
+  clocktower: { name: 'برج الساعة', cat: 'svc', cost: 4200, upkeep: 26, power: 10, water: 4,
+            income: 130, radius: 5, happy: true, unlock: 120, size: 2, landmark: 1,
+            desc: 'برج ساعة في قلب المدينة' },
+  arch: { name: 'قوس النصر', cat: 'fun', cost: 3600, upkeep: 18, radius: 4, happy: true,
+            unlock: 90, size: 2, landmark: 1, desc: 'قوس كبير بمدخل المدينة' },
 };
 
 const CATS = [
@@ -158,7 +169,9 @@ function newState() {
     coins: START_COINS, tiles: new Array(GRID * GRID).fill(null), born: Date.now(),
     earned: 0, roadsBuilt: 0, builtTotal: 0, missions: [],
     tax: 8, debt: 0, ach: [], firesOut: 0, incidents: 0, hist: [], day: 0,
-    ground: {}, cityName: '', pal: 0, roadCol: 0, paveCol: 0, flagCol: 0, pol: {}
+    ground: {}, cityName: '', pal: 0, roadCol: 0, paveCol: 0, flagCol: 0, pol: {},
+    inv: { steel: 0, wood: 0, plastic: 0, food: 0, clothes: 0, furniture: 0 },
+    keys: 0, gems: 0, plat: 0, done: 0, orders: [], prodT: 20
   };
 }
 let state = newState();
@@ -282,7 +295,8 @@ function save() {
       const t = tileAt(x, y);
       if (!t) continue;
       if (!isAnchor(t, x, y)) continue;
-      cells.push([idx(x, y), t.t, t.lv || 0, t.v || 0, sizeOf(t), t.dir === undefined ? -1 : t.dir, t.dmg ? 1 : 0]);
+      cells.push([idx(x, y), t.t, t.lv || 0, t.v || 0, sizeOf(t), t.dir === undefined ? -1 : t.dir, t.dmg ? 1 : 0,
+        t.bld ? Math.round(t.bld) : 0, t.bd || 0]);
     }
     localStorage.setItem(keyFor(slot), JSON.stringify({
       v: 3, coins: Math.round(state.coins * 100) / 100, cells, born: state.born,
@@ -294,6 +308,9 @@ function save() {
       fo: state.firesOut, ic: state.incidents,
       gnd: state.ground, cname: state.cityName || '', pal: state.pal | 0,
       rd: state.roadCol | 0, pv: state.paveCol | 0, fc: state.flagCol | 0, pol: state.pol || {},
+      inv: state.inv, keys: state.keys | 0, gems: state.gems | 0,
+      plat: state.plat | 0, done: state.done | 0,
+      ord: (state.orders || []).map(o => [o.need, o.coins, o.keys, o.gems]),
       t: Date.now()
     }));
     localStorage.setItem(keyFor(slot) + '.meta', JSON.stringify({
@@ -309,12 +326,13 @@ function load(sl) {
     if (!d || !Array.isArray(d.cells)) return false;
     state.tiles = new Array(GRID * GRID).fill(null);
     for (const c of d.cells) {
-      const [i, t, lv, v, s2, dir, dmg] = c;
+      const [i, t, lv, v, s2, dir, dmg, bld, bdn] = c;
       if (!(i >= 0 && i < state.tiles.length) || !DEFS[t]) continue;
       const sz = Math.max(1, Math.min(2, s2 || 1));
       const x = i % GRID, y = Math.floor(i / GRID);
       if (x + sz > GRID || y + sz > GRID) continue;
       const b = { t, lv: lv || 0, v: v || 0, s: sz, dir: dir === undefined ? -1 : dir, ax: x, ay: y, dmg: dmg || 0 };
+      if (bld && bld > Date.now()) { b.bld = bld; b.bd = bdn || 0; }
       for (let j = 0; j < sz; j++) for (let k = 0; k < sz; k++) state.tiles[idx(x + k, y + j)] = b;
     }
     state.coins = typeof d.coins === 'number' ? d.coins : START_COINS;
@@ -336,6 +354,15 @@ function load(sl) {
     state.paveCol = Math.max(0, Math.min(PAVE_COLS.length - 1, d.pv | 0));
     state.flagCol = Math.max(0, Math.min(FLAG_COLS.length - 1, d.fc | 0));
     state.pol = (d.pol && typeof d.pol === 'object') ? d.pol : {};
+    state.inv = Object.assign({ steel: 0, wood: 0, plastic: 0, food: 0, clothes: 0, furniture: 0 },
+      (d.inv && typeof d.inv === 'object') ? d.inv : {});
+    state.keys = d.keys | 0;
+    state.gems = d.gems | 0;
+    state.plat = d.plat | 0;
+    state.done = d.done | 0;
+    if (Array.isArray(d.ord) && d.ord.length) {
+      state.orders = d.ord.filter(o => Array.isArray(o) && o[0]).map(o => ({ need: o[0], coins: o[1] | 0, keys: o[2] | 0, gems: o[3] | 0 }));
+    }
     if (Array.isArray(d.mis)) {
       state.missions = d.mis
         .filter(m => Array.isArray(m) && GOALS[m[0]])
@@ -365,12 +392,14 @@ function switchSlot(n) {
     rebuildList();
     camToCentre(true);
     if (!state.missions || !state.missions.length) seedMissions();
+    seedOrders();
     renderGoals();
     syncTraffic(); syncFleet(); syncPeds();
     toast('فتحت مكان الحفظ ' + n, 'good');
   } else {
     state = newState();
     seedMissions();
+    seedOrders();
     recompute(); refreshHud(); rebuildList(); camToCentre(true);
     syncTraffic(); syncFleet(); syncPeds();
     toast('مكان ' + n + ' فاضي — مدينة جديدة', 'good');
@@ -426,6 +455,7 @@ function recompute() {
     if (!isAnchor(t, x, y)) continue;
     const d = DEFS[t.t];
     if (d.kind === 'road') { s.upkeep += d.upkeep || 0; continue; }
+    if (underBuild(t)) { s.building = (s.building || 0) + 1; continue; }
     if (d.radius) stampCov(d.happy ? park : safe, x, y, d.radius);
     if (d.pollute) { stampCov(poll, x + sizeOf(t) - 1, y + sizeOf(t) - 1, d.pollute); s.pollution = (s.pollution || 0) + 0.25; }
     if (d.supplyPower) s.powerSupply += d.supplyPower;
@@ -444,6 +474,7 @@ function recompute() {
     if (!isAnchor(t, x, y)) continue;
     const d = DEFS[t.t];
     if (!d.levels) continue;
+    if (underBuild(t)) continue;
     s.built++;
     if (!roadAround(x, y, sizeOf(t))) { s.unconnected++; continue; }
     const lv = lvOf(t);
@@ -500,7 +531,9 @@ const fmt = n => Math.floor(n).toLocaleString('en-US');
 const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US');
 
 function refreshHud() {
+  refreshEdge();
   $('coins').textContent = fmt(state.coins);
+  refreshMatChip();
   const inc = $('income');
   inc.textContent = (stats.net >= 0 ? '+' : '') + Math.round(stats.net) + ' / د';
   $('coinChip').classList.toggle('neg', stats.net < 0);
@@ -567,6 +600,25 @@ function canPlace(x, y, type) {
   return null;
 }
 
+const BUILD_MAX_MS = 5 * 60 * 1000;
+function builds(t) {
+  const d = DEFS[t];
+  if (!d || t === 'road' || GROUND[t] || d.cat === 'decor') return 0;
+  return 1;
+}
+function buildMs(t, sz) {
+  if (!builds(t)) return 0;
+  const d = DEFS[t];
+  let s = sz > 1 ? 150 : 45;
+  if (d.cat === 'ind' || t === 'factory') s += 30;
+  if (d.landmark) s += 45;
+  if (t === 'power' || t === 'water') s += 20;
+  if (d.cat === 'fun' && sz > 1) s += 25;
+  return Math.min(BUILD_MAX_MS, Math.round(s * 1000));
+}
+function underBuild(t) { return !!(t && t.bld && t.bld > Date.now()); }
+function buildLeft(t) { return t && t.bld ? Math.max(0, t.bld - Date.now()) : 0; }
+
 function place(x, y, type) {
   const why = canPlace(x, y, type);
   if (why) { toast(why, 'bad'); return false; }
@@ -575,7 +627,10 @@ function place(x, y, type) {
   if (type === 'road') state.roadsBuilt++;
   else state.builtTotal++;
   const sz = DEFS[type].size || 1;
-  const b = { t: type, lv: 0, v: (x * 7 + y * 13) % 4, s: sz, ax: x, ay: y, dir: -1, pop: performance.now(), born: performance.now() };
+  const bd = buildMs(type, sz);
+  const b = { t: type, lv: 0, v: (x * 7 + y * 13) % 4, s: sz, ax: x, ay: y, dir: -1, born: performance.now() };
+  if (bd > 0) { b.bld = Date.now() + bd; b.bd = bd; }
+  else b.pop = performance.now();
   if (sz > 1) b.dir = doorSideFor(x, y, sz);
   for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) state.tiles[idx(x + i, y + j)] = b;
   burst(x + sz / 2, y + sz / 2, type === 'road' ? 5 : 14, type === 'road' ? '#cfd6da' : '#e2cfa6');
@@ -606,12 +661,17 @@ function demolish(x, y) {
 function upgrade(x, y) {
   const t = tileAt(x, y);
   if (!t) return;
+  if (underBuild(t)) { toast('المبنى لسه بيتبني — استنى يخلص', 'bad'); return; }
   const d = DEFS[t.t];
   if (!d.levels) return;
   const lv = t.lv || 0;
   if (lv >= d.levels.length - 1) { toast('المبنى ده وصل لأعلى مستوى', 'bad'); return; }
   const next = d.levels[lv + 1];
   if (state.coins < next.cost) { toast('محتاج ' + fmt(next.cost) + ' عملة للترقية', 'bad'); return; }
+  if (next.mat) {
+    if (!hasMats(next.mat)) { toast('ناقصك: ' + matLine(next.mat), 'bad'); return; }
+    takeMats(next.mat);
+  }
   state.coins -= next.cost;
   t.lv = lv + 1;
   t.pop = performance.now();
@@ -755,6 +815,19 @@ function drawRoad(ctx, conn, gx, gy) {
   gx = gx || 0; gy = gy || 0;
   const RC = ROAD_COLS[state.roadCol | 0] || ROAD_COLS[0];
   const PC = PAVE_COLS[state.paveCol | 0] || PAVE_COLS[0];
+  const onBridge = !!(state.ground && state.ground[gy * GRID + gx] === 'g_water');
+  if (onBridge) {
+    const c0 = L(0, 0);
+    ctx.save();
+    ctx.fillStyle = 'rgba(16,44,60,.20)';
+    rr(ctx, c0.x - 25, c0.y + 7, 50, 8, 4); ctx.fill();
+    ctx.fillStyle = '#b8b1a2';
+    ctx.fillRect(c0.x - 15, c0.y + 2, 6, 10);
+    ctx.fillRect(c0.x + 9, c0.y + 2, 6, 10);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(0, -6);
+  }
   poly(ctx, [L(-.5, -.5), L(.5, -.5), L(.5, .5), L(-.5, .5)], RC.edge);
   const s = 0.05;
   poly(ctx, [L(-.5 + s, -.5 + s), L(.5 - s, -.5 + s), L(.5 - s, .5 - s), L(-.5 + s, .5 - s)], RC.main);
@@ -803,6 +876,18 @@ function drawRoad(ctx, conn, gx, gy) {
   } else if (sy && !sx) {
     roadArrow(ctx, 0.155, 0, 0, 1);
     roadArrow(ctx, -0.155, 0, 0, -1);
+  }
+  if (onBridge) {
+    const rail = 'rgba(238,241,236,.96)', railD = 'rgba(168,178,182,.95)';
+    const R1 = [L(.43,-.5), L(.5,-.5), L(.5,.5), L(.43,.5)];
+    const R2 = [L(-.5,-.5), L(-.43,-.5), L(-.43,.5), L(-.5,.5)];
+    const R3 = [L(-.5,.43), L(.5,.43), L(.5,.5), L(-.5,.5)];
+    const R4 = [L(-.5,-.5), L(.5,-.5), L(.5,-.43), L(-.5,-.43)];
+    if (!(conn & 1)) { poly(ctx, R1, railD); poly(ctx, [L(.47,-.5), L(.5,-.5), L(.5,.5), L(.47,.5)], rail); }
+    if (!(conn & 2)) { poly(ctx, R2, railD); poly(ctx, [L(-.5,-.5), L(-.47,-.5), L(-.47,.5), L(-.5,.5)], rail); }
+    if (!(conn & 4)) { poly(ctx, R3, railD); poly(ctx, [L(-.5,.47), L(.5,.47), L(.5,.5), L(-.5,.5)], rail); }
+    if (!(conn & 8)) { poly(ctx, R4, railD); poly(ctx, [L(-.5,-.5), L(.5,-.5), L(.5,-.47), L(-.5,-.47)], rail); }
+    ctx.restore();
   }
 }
 
@@ -1687,6 +1772,116 @@ function drawPlayground(ctx) {
   circle(ctx, 24, 18, 2.2, '#4a90c4');
 }
 
+/* ============ materials, production, orders, currencies ============ */
+const MATS = {
+  steel: { n: 'حديد', col: '#8a949c' },
+  wood: { n: 'خشب', col: '#a8834e' },
+  plastic: { n: 'بلاستيك', col: '#4f8fb0' },
+  food: { n: 'أكل', col: '#d9822b' },
+  clothes: { n: 'هدوم', col: '#7a5aa8' },
+  furniture: { n: 'أثاث', col: '#8a5a3a' }
+};
+const RAW_KEYS = ['steel', 'wood', 'plastic'];
+const GOOD_KEYS = ['food', 'clothes', 'furniture'];
+const MAT_CAP = 25;
+function matCount(k) { return (state.inv && state.inv[k]) || 0; }
+function addMat(k, n) {
+  state.inv = state.inv || {};
+  state.inv[k] = Math.max(0, Math.min(MAT_CAP, (state.inv[k] || 0) + n));
+  return state.inv[k];
+}
+function hasMats(need) {
+  for (const k in need) if (matCount(k) < need[k]) return false;
+  return true;
+}
+function takeMats(need) {
+  for (const k in need) addMat(k, -need[k]);
+}
+function matLine(need) {
+  const out = [];
+  for (const k in need) out.push(MATS[k].n + ' ' + need[k]);
+  return out.join(' · ');
+}
+function producers() {
+  let raw = 0, shop = 0;
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t || !isAnchor(t, i % GRID, (i / GRID) | 0)) continue;
+    const d = DEFS[t.t];
+    if (d.raw) raw++;
+    if (d.shop) shop++;
+  }
+  return { raw: raw, shop: shop };
+}
+function produceTick(dt) {
+  if (state.prodT === undefined) state.prodT = 20;
+  state.prodT -= dt;
+  if (state.prodT > 0) return;
+  const pr = producers();
+  state.prodT = pr.raw + pr.shop > 0 ? 18 : 30;
+  if (!pr.raw && !pr.shop) return;
+  state.cyc = ((state.cyc | 0) + 1) % 2;
+  for (let i = 0; i < Math.min(8, pr.raw * 2); i++) {
+    const k = RAW_KEYS[(Math.random() * RAW_KEYS.length) | 0];
+    addMat(k, 1);
+  }
+  if (state.cyc === 0) {
+    for (let i = 0; i < Math.min(6, pr.shop); i++) {
+      let src = null;
+      for (const k of RAW_KEYS) if (matCount(k) > 0) { src = k; break; }
+      if (!src) break;
+      addMat(src, -1);
+      addMat(GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0], 1);
+    }
+  }
+  if (ordersOpen) renderOrders();
+  if (typeof refreshMatChip === 'function') refreshMatChip();
+}
+function newOrder() {
+  const kinds = [];
+  const pool = RAW_KEYS.concat(GOOD_KEYS);
+  const n = 1 + ((Math.random() * 2) | 0);
+  while (kinds.length < n) {
+    const k = pool[(Math.random() * pool.length) | 0];
+    if (kinds.indexOf(k) < 0) kinds.push(k);
+  }
+  const need = {};
+  let total = 0;
+  for (const k of kinds) {
+    const q = 1 + ((Math.random() * 3) | 0);
+    need[k] = q;
+    total += q;
+  }
+  const good = kinds.some(k => GOOD_KEYS.indexOf(k) >= 0);
+  const coins = Math.round(total * (good ? 130 : 85) + 120);
+  return { need: need, coins: coins, keys: Math.random() < 0.55 ? 1 : 0, gems: Math.random() < 0.18 ? 1 : 0 };
+}
+function seedOrders(force) {
+  state.orders = state.orders || [];
+  if (force) state.orders = [];
+  while (state.orders.length < 3) state.orders.push(newOrder());
+  if (state.orders.length > 3) state.orders.length = 3;
+}
+function deliverOrder(i) {
+  const o = state.orders[i];
+  if (!o) return false;
+  if (!hasMats(o.need)) { toast('مش معاك اللي مطلوب', 'bad'); return false; }
+  takeMats(o.need);
+  state.coins += o.coins;
+  state.earned += o.coins;
+  if (o.keys) state.keys = (state.keys | 0) + o.keys;
+  if (o.gems) state.gems = (state.gems | 0) + o.gems;
+  state.done = (state.done | 0) + 1;
+  let plat = 0;
+  if (state.done % 4 === 0) { state.plat = (state.plat | 0) + 1; plat = 1; }
+  state.orders[i] = newOrder();
+  recompute(); refreshHud(); save();
+  if (ordersOpen) renderOrders();
+  toast('اتسلّمت الشحنة — +' + fmt(o.coins) + ' عملة' + (o.keys ? ' و+' + o.keys + ' مفتاح' : '') + (o.gems ? ' و+' + o.gems + ' جوهرة' : '') + (plat ? ' ومفتاح بلاتيني' : ''), 'good');
+  beep(680, 0.1, 'triangle', 0.05);
+  return true;
+}
+
 /* ============ palettes, ground, decor, policies ============ */
 const ramp = c => [c, shade(c, -0.08), shade(c, -0.17), shade(c, -0.26)];
 const PALETTES = [
@@ -2011,6 +2206,166 @@ function drawWaterpark(ctx) {
   circle(ctx, -8, 14, 2.4, '#e8637a');
 }
 
+function drawFerris(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.2, '#cfd3d0', { topFill: '#e2e6e2', edge: false });
+  const c = L(0.5, 0.5);
+  ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(c.x - 22, c.y); ctx.lineTo(c.x, c.y - 46); ctx.lineTo(c.x + 22, c.y); ctx.stroke();
+  const a0 = time * 0.35;
+  ctx.save();
+  ctx.translate(c.x, c.y - 46);
+  ctx.strokeStyle = 'rgba(200,210,220,.9)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    const a = a0 + i * Math.PI / 5;
+    const px = Math.cos(a) * 26, py = Math.sin(a) * 26;
+    ctx.strokeStyle = 'rgba(190,200,212,.75)';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = ['#e8637a', '#f0b23c', '#4f9fd0', '#5fbf7f'][i % 4];
+    rr(ctx, px - 2.6, py + 1, 5.2, 4.6, 1.2); ctx.fill();
+  }
+  circle(ctx, 0, 0, 3, '#e8eef2');
+  ctx.restore();
+  ctx.globalAlpha = blink(time, 2.1);
+  circle(ctx, c.x, c.y - 74, 2.4, '#ffe07a');
+  ctx.globalAlpha = 1;
+}
+function drawClock(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.2, '#d2d0c8', { topFill: '#e6e4dc', edge: false });
+  const H = 58;
+  const p = drawBox(ctx, 0.18, 0.18, 0.82, 0.82, H, '#efe6d2');
+  winGrid(ctx, p.D, p.C, H, { rows: 3, cols: 2, v0: .05, v1: .44, fill: '#8fc0dd' });
+  winGrid(ctx, p.B, p.C, H, { rows: 3, cols: 2, v0: .05, v1: .44, fill: '#7aaec9' });
+  const ex = { x: p.C.x - p.D.x, y: p.C.y - p.D.y };
+  const len = Math.sqrt(ex.x * ex.x + ex.y * ex.y) || 1;
+  const ux = ex.x / len, uy = ex.y / len;
+  const cx = p.D.x + ex.x * 0.5, cy = p.D.y + ex.y * 0.5 - (H - 16);
+  const R = 10.6;
+  const ring = [];
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2;
+    ring.push({ x: cx + Math.cos(a) * R * ux, y: cy + Math.cos(a) * R * uy - Math.sin(a) * R });
+  }
+  poly(ctx, ring, '#f8f3e5');
+  ctx.save();
+  ctx.strokeStyle = 'rgba(120,102,66,.75)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < ring.length; i++) { const q = ring[i]; if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
+  ctx.closePath(); ctx.stroke();
+  const a1 = time * 0.22, a2 = a1 * 12;
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#5d4f34';
+  const hand = (a, r) => ({ x: cx + Math.cos(a) * r * ux, y: cy + Math.cos(a) * r * uy - Math.sin(a) * r });
+  const h1 = hand(a1, R * 0.52), h2 = hand(a2, R * 0.82);
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(h1.x, h1.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(h2.x, h2.y); ctx.stroke();
+  ctx.restore();
+  circle(ctx, cx, cy, 1.7, '#5d4f34');
+  const tp = p.top;
+  const mx = (tp[0].x + tp[2].x) / 2, my = (tp[0].y + tp[2].y) / 2;
+  const grow = q => ({ x: mx + (q.x - mx) * 1.1, y: my + (q.y - my) * 1.1 });
+  const A2 = grow(tp[0]), B2 = grow(tp[1]), C2 = grow(tp[2]), D2 = grow(tp[3]);
+  const apex = { x: mx, y: my - 22 };
+  poly(ctx, [D2, C2, apex], '#a8382f');
+  poly(ctx, [C2, B2, apex], '#c4453a');
+  poly(ctx, [A2, B2, apex], '#8e2f28');
+  ctx.strokeStyle = 'rgba(60,30,26,.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(C2.x, C2.y); ctx.lineTo(apex.x, apex.y); ctx.stroke();
+  circle(ctx, apex.x, apex.y, 2.2, '#e8c25a');
+  ctx.strokeStyle = '#8d7233';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(apex.x, apex.y - 1); ctx.lineTo(apex.x, apex.y - 7); ctx.stroke();
+}
+function drawArch(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.2, '#d3d0c6', { topFill: '#e8e5da', edge: false });
+  const c = L(0.5, 0.5);
+  ctx.fillStyle = '#e8e2d2';
+  rr(ctx, c.x - 34, c.y - 40, 11, 40, 1.6); ctx.fill();
+  rr(ctx, c.x + 23, c.y - 40, 11, 40, 1.6); ctx.fill();
+  ctx.fillStyle = '#d8d2c0';
+  rr(ctx, c.x - 34, c.y - 40, 5, 40, 1.6); ctx.fill();
+  rr(ctx, c.x + 23, c.y - 40, 5, 40, 1.6); ctx.fill();
+  ctx.fillStyle = '#efe9da';
+  rr(ctx, c.x - 40, c.y - 52, 80, 13, 2.4); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,140,120,.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(c.x - 40, c.y - 46); ctx.lineTo(c.x + 40, c.y - 46); ctx.stroke();
+  ctx.fillStyle = '#c9a94e';
+  rr(ctx, c.x - 12, c.y - 48, 24, 5, 1.4); ctx.fill();
+  flag(ctx, c.x - 34, c.y - 52, 10, FLAG_COLS[state.flagCol | 0] || FLAG_COLS[0]);
+}
+
+/* ---------------- critters: butterflies, fireflies, flies ---------------- */
+const CRIT = [];
+function syncCritters() {
+  const want = Math.min(14, Math.round(stats.pop / 26) + 2);
+  while (CRIT.length < want) {
+    CRIT.push({
+      x: (Math.random() - 0.5) * 420, y: (Math.random() - 0.5) * 420,
+      a: Math.random() * 6.28, sp: 0.25 + Math.random() * 0.35,
+      ph: Math.random() * 6.28, kind: Math.random() < 0.72 ? 'fly' : 'butterfly',
+      col: ['#f0e2a8', '#e8d27a', '#d8c46a', '#f6f0c8'][(Math.random() * 4) | 0]
+    });
+  }
+  while (CRIT.length > want) CRIT.pop();
+}
+function updateCritters(dt) {
+  for (let i = 0; i < CRIT.length; i++) {
+    const c = CRIT[i];
+    c.a += (Math.random() - 0.5) * dt * 5;
+    c.x += Math.cos(c.a) * c.sp * dt * 26;
+    c.y += Math.sin(c.a) * c.sp * dt * 13;
+    if (c.x < VB.l + 20) c.a = 0.4;
+    if (c.x > VB.r - 20) c.a = Math.PI - 0.4;
+    if (c.y < VB.t + 20) c.a = 1.2;
+    if (c.y > VB.b - 20) c.a = -1.2;
+  }
+}
+function drawCritters() {
+  if (!CRIT.length) return;
+  const night = NIGHT > 0.45;
+  const k = Math.max(0.85, Math.min(2.4, cam.z));
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (let i = 0; i < CRIT.length; i++) {
+    const c = CRIT[i];
+    const sx = W / 2 + (c.x - cam.x) * cam.z;
+    const sy = H / 2 + (c.y - cam.y) * cam.z;
+    if (sx < -30 || sx > W + 30 || sy < 90 || sy > H - 130) continue;
+    const flut = Math.sin(time * 12 + c.ph);
+    const bob = (10 + Math.abs(flut) * 2.5) * k;
+    if (night) {
+      if (c.kind === 'butterfly') continue;
+      const gy = sy - bob;
+      ctx.globalAlpha = 0.10 * (0.6 + 0.4 * Math.abs(flut));
+      ctx.fillStyle = '#ffe9a0';
+      ctx.beginPath(); ctx.arc(sx, gy, 9 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.55 + 0.45 * Math.abs(flut);
+      ctx.beginPath(); ctx.arc(sx, gy, 1.6 * k, 0, Math.PI * 2); ctx.fill();
+    } else {
+      if (c.kind === 'fly') {
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = '#3d4a52';
+        ctx.beginPath(); ctx.arc(sx, sy - bob, 0.9 * k, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.fillStyle = 'rgba(235,245,255,.85)';
+        ctx.beginPath(); ctx.ellipse(sx - 1.1 * k, sy - bob - 0.5, 1.2 * k, 0.65 * k, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = ['#f0e2a8', '#e8637a', '#7ab8e8'][(i % 3)];
+        const w = (1.7 + Math.abs(flut) * 1.7) * k;
+        const wy = sy - (13 * k) - flut * 1.4;
+        ctx.beginPath(); ctx.ellipse(sx - w * 0.72, wy, w, 1.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx + w * 0.72, wy, w, 1.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 /* ---------------- dispatcher ---------------- */
 const VAR_ART = {
   res: [[drawRes1, drawRes1b, drawRes1c], [drawRes2, drawRes2b], [drawRes3]],
@@ -2051,6 +2406,9 @@ const ART = {
   tree_palm: [drawTreePalm, drawTreePalm, drawTreePalm],
   tree_pine: [drawTreePine, drawTreePine, drawTreePine],
   hedge: [drawHedge, drawHedge, drawHedge],
+  ferris: [drawFerris, drawFerris, drawFerris],
+  clocktower: [drawClock, drawClock, drawClock],
+  arch: [drawArch, drawArch, drawArch],
 };
 function drawTileArt(ctx, tile, opt) {
   const t = tile.t, lv = Math.min(tile.lv || 0, 2);
@@ -2069,6 +2427,9 @@ function drawTileArt(ctx, tile, opt) {
   if (t === 'grandpark') return drawGrandPark(ctx);
   if (t === 'stadium') return drawStadium(ctx);
   if (t === 'museum') return drawMuseum(ctx);
+  if (t === 'ferris') return drawFerris(ctx);
+  if (t === 'clocktower') return drawClock(ctx);
+  if (t === 'arch') return drawArch(ctx);
   if (t === 'power') return drawPower(ctx);
   if (t === 'water') return drawWater(ctx);
   if (t === 'park') return drawPark(ctx);
@@ -2330,6 +2691,46 @@ function drawPar() {
   }
   ctx.globalAlpha = 1;
 }
+function drawCrane(ctx, sz, prog, gx, gy) {
+  const h = (sz > 1 ? 58 : 44);
+  const bx = sz > 1 ? 0.44 : 0.40, by = sz > 1 ? 0.44 : 0.40;
+  const base = L(bx, by);
+  const sway = Math.sin(time * 1.1 + (gx || 0) * 0.7) * 0.06;
+  const top = { x: base.x + sway * 10, y: base.y - h };
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#d8a53c';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke();
+  ctx.strokeStyle = 'rgba(140,104,32,.55)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) {
+    const f = i / 5;
+    const mx = base.x + (top.x - base.x) * f, my = base.y + (top.y - base.y) * f;
+    ctx.beginPath(); ctx.moveTo(mx - 3.2, my); ctx.lineTo(mx + 3.2, my); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx - 3.2, my); ctx.lineTo(mx + 3.2, my + 5); ctx.stroke();
+  }
+  const jl = sz > 1 ? 34 : 26;
+  const jibY = top.y + 3;
+  ctx.strokeStyle = '#e0ad42';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(top.x - jl * 0.38, jibY); ctx.lineTo(top.x + jl, jibY); ctx.stroke();
+  ctx.strokeStyle = 'rgba(140,104,32,.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(top.x, top.y - 5); ctx.lineTo(top.x + jl, jibY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(top.x, top.y - 5); ctx.lineTo(top.x - jl * 0.38, jibY); ctx.stroke();
+  ctx.fillStyle = '#8d9298';
+  rr(ctx, top.x - jl * 0.38 - 4, jibY - 2.5, 7, 6, 1.4); ctx.fill();
+  const hx = top.x + jl * 0.62;
+  const drop = (h - 12) * (1 - Math.min(1, Math.max(0, prog)));
+  ctx.strokeStyle = 'rgba(60,70,80,.55)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.moveTo(hx, jibY); ctx.lineTo(hx, jibY + drop); ctx.stroke();
+  ctx.fillStyle = '#c9a24a';
+  rr(ctx, hx - 3.4, jibY + drop, 6.8, 4.4, 1); ctx.fill();
+  ctx.restore();
+}
+
 function drawScaffold(ctx, sz, age) {
   const h = (sz > 1 ? 44 : 30);
   const pts = [L(-0.42, -0.42), L(0.42, -0.42), L(0.42, 0.42), L(-0.42, 0.42)];
@@ -2611,9 +3012,9 @@ function drawNightWash() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (NIGHT > 0.02) {
     const gr = ctx.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, 'rgba(12,20,50,' + (0.30 * NIGHT).toFixed(3) + ')');
-    gr.addColorStop(0.45, 'rgba(10,17,44,' + (0.42 * NIGHT).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(8,14,38,' + (0.56 * NIGHT).toFixed(3) + ')');
+    gr.addColorStop(0, 'rgba(12,20,50,' + (0.40 * NIGHT).toFixed(3) + ')');
+    gr.addColorStop(0.45, 'rgba(10,17,44,' + (0.54 * NIGHT).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(8,14,38,' + (0.68 * NIGHT).toFixed(3) + ')');
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, W, H);
   }
@@ -2643,6 +3044,63 @@ function drawLights() {
   }
   ctx.restore();
 }
+function drawBubbles() {
+  if (cam.z < 0.5) return;
+  const items = [];
+  for (const it of drawList) {
+    const t = it.t;
+    if (!t || t.t === 'road') continue;
+    const d = defOf(t);
+    if (!d) continue;
+    let txt = '', kind = '';
+    const left2 = buildLeft(t);
+    if (left2 > 0) {
+      const mm = Math.floor(left2 / 60000), ss = Math.floor((left2 % 60000) / 1000);
+      txt = mm + ':' + (ss < 10 ? '0' + ss : ss);
+      kind = 'bld';
+    } else if (d.raw || d.shop) {
+      const left = Math.max(0, state.prodT || 0);
+      if (left > 0.4) {
+        const m2 = Math.floor(left / 60), s2 = Math.floor(left % 60);
+        txt = m2 + ':' + (s2 < 10 ? '0' + s2 : s2); kind = 'time';
+      }
+    } else if (d.levels && (t.lv | 0) < d.levels.length - 1) {
+      const nx = d.levels[(t.lv | 0) + 1];
+      if ((state.coins | 0) >= (nx.cost | 0) && hasMats(nx.mat || {})) { txt = '\u2191'; kind = 'up'; }
+    }
+    if (!txt) continue;
+    const p = tileWorld(it.x + 0.5, it.y + 0.5);
+    const sx = W / 2 + (p.x - cam.x) * cam.z;
+    const sy = H / 2 + (p.y - cam.y) * cam.z - (it.sz > 1 ? 70 : 48) * cam.z - 4;
+    if (sx < -40 || sx > W + 40 || sy < 96 || sy > H - 150) continue;
+    items.push({ sx: sx, sy: sy, txt: txt, kind: kind });
+  }
+  if (!items.length) return;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cxs = W / 2, cys = H / 2;
+  items.sort((a, b) => ((a.sx - cxs) * (a.sx - cxs) + (a.sy - cys) * (a.sy - cys)) - ((b.sx - cxs) * (b.sx - cxs) + (b.sy - cys) * (b.sy - cys)));
+  const list = items.slice(0, 8);
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    const up = b.kind === 'up';
+    const bl = b.kind === 'bld';
+    const w = up ? 20 : (bl ? 46 : 42), h = up ? 20 : 20;
+    ctx.save();
+    ctx.translate(b.sx, b.sy);
+    if (up) ctx.scale(1 + Math.sin(time * 4) * 0.07, 1 + Math.sin(time * 4) * 0.07);
+    ctx.fillStyle = up ? 'rgba(56,166,105,.96)' : (bl ? 'rgba(226,164,52,.97)' : 'rgba(255,255,255,.96)');
+    rr(ctx, -w / 2, -h / 2, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = (up || bl) ? '#ffffff' : '#33454f';
+    ctx.font = (up ? '800 12px ' : '800 11px ') + 'system-ui,-apple-system,sans-serif';
+    ctx.fillText(b.txt, 0, up ? 1 : 0.5);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -2693,8 +3151,16 @@ function draw() {
       else it.t.pop = 0;
     }
     ART_ORIGIN.x = p.x; ART_ORIGIN.y = p.y;
+    const cLeft = buildLeft(it.t);
     const bAge = (it.t.t !== 'road' && it.t.born) ? (performance.now() - it.t.born) / 2400 : 9;
-    if (bAge < 1) {
+    if (cLeft > 0) {
+      const prog = it.t.bd ? Math.min(1, Math.max(0, 1 - cLeft / it.t.bd)) : 0;
+      ctx.globalAlpha = 0.22 + 0.55 * prog;
+      drawTileArt(ctx, it.t, { conn: 0, door: it.t.door || 0, gx: it.x, gy: it.y });
+      ctx.globalAlpha = 1;
+      drawScaffold(ctx, it.sz, prog);
+      drawCrane(ctx, it.sz, prog, it.x, it.y);
+    } else if (bAge < 1) {
       ctx.globalAlpha = 0.55 + 0.45 * bAge;
       drawTileArt(ctx, it.t, { conn: it.t.t === 'road' ? roadConn(it.x, it.y) : 0, door: it.t.door || 0, gx: it.x, gy: it.y });
       ctx.globalAlpha = 1;
@@ -2731,7 +3197,9 @@ function draw() {
   ctx.restore();
   drawNightWash();
   drawLights();
+  drawCritters();
   drawBirds();
+  drawBubbles();
   drawRain();
   drawNetLegend();
 }
@@ -3190,6 +3658,8 @@ function bindUI() {
     needsDraw = true;
   });
   $('manageClose').addEventListener('click', closeManage);
+  $('ordBtn').addEventListener('click', function () { if (ordersOpen) closeOrders(); else openOrders(); });
+  $('ordersClose').addEventListener('click', closeOrders);
   $('taxRange').addEventListener('input', e => {
     state.tax = +e.target.value;
     recompute(); refreshHud(); renderManage(); save();
@@ -3635,6 +4105,89 @@ function renderCustom() {
     if ($('polCount')) $('polCount').textContent = on + '/' + POLICIES.length;
   }
 }
+let ordersOpen = false;
+function matCell(k) {
+  const m = MATS[k];
+  const n = matCount(k);
+  return '<div class="matcell"><i style="background:' + m.col + '"></i><b>' + n + '</b><span>' + m.n + '</span></div>';
+}
+function renderOrders() {
+  const g = $('matGrid');
+  if (!g) return;
+  g.innerHTML = RAW_KEYS.concat(GOOD_KEYS).map(matCell).join('');
+  const pr = producers();
+  if ($('matRate')) $('matRate').textContent = pr.raw + ' مصنع · ' + pr.shop + ' محل';
+  if ($('matNote')) {
+    $('matNote').textContent = (pr.raw || pr.shop)
+      ? 'كل دورة بتطلع مواد من المصانع، والمحلات بتحوّل المواد لمنتجات.'
+      : 'ابنِ مصنع أو ورشة عشان تطلع مواد، ومحل عشان يحوّلها لمنتجات.';
+  }
+  const list = $('ordList');
+  if (list) {
+    list.innerHTML = (state.orders || []).map(function (o, i) {
+      const ok = hasMats(o.need);
+      const needs = Object.keys(o.need).map(function (k) {
+        const have = matCount(k);
+        const good = have >= o.need[k];
+        return '<span class="need' + (good ? ' ok' : '') + '"><i style="background:' + MATS[k].col + '"></i>' +
+          MATS[k].n + ' ' + have + '/' + o.need[k] + '</span>';
+      }).join('');
+      const rew = '+' + fmt(o.coins) + ' عملة' + (o.keys ? ' · +' + o.keys + ' مفتاح' : '') + (o.gems ? ' · +' + o.gems + ' جوهرة' : '');
+      return '<div class="ordcard' + (ok ? ' ready' : '') + '">' +
+        '<div class="ordtop"><b>شحنة ' + (i + 1) + '</b><span>' + rew + '</span></div>' +
+        '<div class="needs">' + needs + '</div>' +
+        '<button class="mbtn ordbtn" data-ord="' + i + '"' + (ok ? '' : ' disabled') + '>' +
+        (ok ? 'تسليم الشحنة' : 'ناقص بضاعة') + '</button></div>';
+    }).join('');
+    list.querySelectorAll('[data-ord]').forEach(function (b) {
+      b.addEventListener('click', function () { deliverOrder(+b.getAttribute('data-ord')); });
+    });
+  }
+  if ($('ordCount')) $('ordCount').textContent = (state.orders || []).length;
+  refreshMatChip();
+}
+function cityLevel() {
+  const p = Math.max(0, stats.pop | 0);
+  let lv = 1, need = 180, acc = 0;
+  while (p >= acc + need && lv < 99) { acc += need; need = Math.round(need * 1.34); lv++; }
+  return { lv: lv, prog: Math.min(1, (p - acc) / need), cur: Math.max(0, p - acc), need: need };
+}
+function refreshEdge() {
+  const lv = cityLevel();
+  const n = $('edgeLvNum'), r = $('edgeRing');
+  if (n) n.textContent = lv.lv;
+  if (r) r.style.background = 'conic-gradient(#3ba76a ' + Math.round(lv.prog * 360) + 'deg, rgba(20,40,60,.10) 0)';
+  const st = $('edgeStoreTxt');
+  if (st) {
+    let used = 0;
+    for (const k in (state.inv || {})) used += state.inv[k] | 0;
+    st.textContent = used + '/' + (MAT_CAP * 6);
+  }
+}
+function refreshMatChip() {
+  const el = $('curLine');
+  if (!el) return;
+  el.innerHTML = '<i class="kdot"></i>' + (state.keys | 0) + '<i class="tdot"></i>' + (state.plat | 0) + '<i class="gdot"></i>' + (state.gems | 0);
+  const b = $('ordBadge');
+  if (b) {
+    let n = 0;
+    for (const o of (state.orders || [])) if (hasMats(o.need)) n++;
+    b.textContent = n;
+    b.style.display = n ? '' : 'none';
+  }
+}
+function openOrders() {
+  ordersOpen = true;
+  seedOrders();
+  renderOrders();
+  $('orders').classList.remove('hidden');
+  $('dock').classList.add('up');
+}
+function closeOrders() {
+  ordersOpen = false;
+  $('orders').classList.add('hidden');
+  if (!tool && !manageOpen && !goalsOpen) $('dock').classList.remove('up');
+}
 function openManage() {
   manageOpen = true;
   renderManage();
@@ -3928,6 +4481,26 @@ function drawIncidents() {
    LOOP
    ===================================================================== */
 let hudT = 0, pedT = 0, achT = 0, histT = 0;
+let consT = 0;
+function checkBuilds() {
+  const now = Date.now();
+  let done = 0, lastName = '';
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const t = tileAt(x, y);
+    if (!t || !t.bld || t.bld > now) continue;
+    if (!isAnchor(t, x, y)) continue;
+    t.bld = 0; t.bd = 0; t.pop = performance.now();
+    done++; lastName = DEFS[t.t] ? DEFS[t.t].name : '';
+    burst(x + sizeOf(t) / 2, y + sizeOf(t) / 2, 16, '#e2cfa6');
+  }
+  if (done) {
+    dirty = true;
+    recompute(); refreshHud(); save();
+    toast(done > 1 ? ('خلص بناء ' + done + ' مبنى') : ('خلص بناء ' + lastName), 'good');
+    beep(660, 0.12, 'triangle', 0.05);
+  }
+}
+
 function tick(dt) {
   if (stats.net !== 0) {
     state.coins += stats.net / 60 * dt;
@@ -3952,8 +4525,11 @@ function tick(dt) {
     state.hist.push([Math.round(stats.pop), Math.round(stats.income), stats.happiness, Math.round(Math.min(1, stats.pollution || 0) * 100)]);
     if (state.hist.length > 120) state.hist.shift();
   }
+  consT += dt;
+  if (consT > 0.5) { consT = 0; checkBuilds(); }
   pedT += dt;
   if (pedT > 1.2) { pedT = 0; syncPeds(); }
+  produceTick(dt);
 }
 let frameGap = 34, misT = 0, gspeed = 1, qT = 280;
 function loop(ts) {
@@ -3975,6 +4551,7 @@ function loop(ts) {
     }
     updateIncidents(dt);
     updatePar(dt);
+    updateCritters(dt);
     misT += dt;
     if (misT > 0.5) { const md = misT; misT = 0; updateMissions(md); }
   }
@@ -4791,6 +5368,8 @@ function boot() {
   renderItems();
   bindUI();
   if (!state.missions || !state.missions.length) seedMissions();
+  seedOrders();
+  syncCritters();
   renderGoals();
   syncTraffic();
   syncFleet();
@@ -4814,6 +5393,8 @@ function boot() {
 }
 window.__city = { get state() { return state; }, get stats() { return stats; }, DEFS, setTool, place, recompute, draw, cam, paintIcon, buildGround, refreshHud, openInfo, openSheet, save, load, GRID,
   get dayT() { return dayT; }, set dayT(v) { dayT = v; }, get night() { return NIGHT; },
+  cityLevel: cityLevel, refreshEdge: refreshEdge, drawBubbles: drawBubbles,
+  buildMs: buildMs, buildLeft: buildLeft, checkBuilds: checkBuilds, underBuild: underBuild,
   INC, spawnIncident, updateIncidents, resolveIncident, failIncident, openGoals, renderGoals, seedMissions, updateSky,
   PED, syncPeds, updatePeds, setSpeed, get speed() { return gspeed; }, undoLast, openManage, renderManage, checkAch, ACH,
   demand, landValue, shareShot, get lastPlace() { return lastPlace; },
@@ -4886,11 +5467,27 @@ window.__city.setTool = setTool;
 window.__city.veh = VEH;
 window.__city.newVeh = newVeh;
 window.__city.paintGround = paintGround;
+window.__city.finishAll = () => {
+  let n = 0;
+  for (const t of state.tiles) { if (t && t.bld) { t.bld = 0; t.bd = 0; t.pop = 0; n++; } }
+  dirty = true; recompute(); refreshHud(); save();
+  return n;
+};
 window.__city.GROUND = GROUND;
 window.__city.PALETTES = PALETTES;
 window.__city.applyTheme = applyTheme;
 window.__city.itemsFor = itemsFor;
 window.__city.POLICIES = POLICIES;
+window.__city.MATS = MATS;
+window.__city.upgrade = upgrade;
+window.__city.place2 = place;
+window.__city.produceTick = produceTick;
+window.__city.deliverOrder = deliverOrder;
+window.__city.newOrder = newOrder;
+window.__city.seedOrders = seedOrders;
+window.__city.openOrders = openOrders;
+window.__city.CRIT = CRIT;
+window.__city.syncCritters = syncCritters;
 window.__city.PED_COLORS = PED_COLORS;
 window.__city.syncTraffic = syncTraffic;
 window.__city.syncFleet = syncFleet;
