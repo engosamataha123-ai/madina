@@ -3733,10 +3733,14 @@ function updatePeds(dt) {
       p.dx = d[0]; p.dy = d[1];
       p.tx = p.fx + d[0]; p.ty = p.fy + d[1];
     }
-    const off = 0.40;
-    const ox = p.dy * off, oy = p.dx * off;
-    p.gx = p.fx + (p.tx - p.fx) * p.p + ox;
-    p.gy = p.fy + (p.ty - p.fy) * p.p + oy;
+    const off = 0.34;
+    const tox = p.dy * off, toy = p.dx * off;
+    if (p.sox === undefined) { p.sox = tox; p.soy = toy; }
+    const k = Math.min(1, dt * 7);
+    p.sox += (tox - p.sox) * k;
+    p.soy += (toy - p.soy) * k;
+    p.gx = p.fx + (p.tx - p.fx) * p.p + p.sox;
+    p.gy = p.fy + (p.ty - p.fy) * p.p + p.soy;
   }
 }
 function pickNext(v, first) {
@@ -3922,7 +3926,8 @@ function updateVehicles(dt) {
     let da = tgt - (v.ang || 0);
     while (da > Math.PI) da -= Math.PI * 2;
     while (da < -Math.PI) da += Math.PI * 2;
-    v.ang = (v.ang || 0) + da * Math.min(1, dt * 9);
+    if (Math.abs(da) < 0.06) v.ang = tgt;
+    else v.ang = (v.ang || 0) + da * Math.min(1, dt * 11);
     v.hidden = false;
     moving++;
   }
@@ -3948,8 +3953,12 @@ function updateVehicles(dt) {
 function drawPed(ctx, p) {
   const wx = (p.gx - p.gy) * TW / 2, wy = (p.gx + p.gy) * TH / 2;
   const walk = Math.sin(time * 7.2 + p.ph);
-  const bob = Math.abs(walk) * 0.28;
-  const face = ((p.dx - p.dy) * TW / 2) >= 0 ? 1 : -1;
+  const bob = Math.abs(walk) * 0.22;
+  const dirx = p.tx - p.fx, diry = p.ty - p.fy;
+  const dsx = (dirx - diry) * TW / 2, dsy = (dirx + diry) * TH / 2;
+  const dl = Math.hypot(dsx, dsy) || 1;
+  const ux = dsx / dl, uy = dsy / dl;
+  const face = ux >= 0 ? 1 : -1;
   const skin = p.skin || '#eccfae';
   const hair = p.hair || '#2b211c';
   const pants = p.pants || '#3d4a5c';
@@ -3959,14 +3968,15 @@ function drawPed(ctx, p) {
   ctx.fillStyle = 'rgba(20,40,26,.26)';
   ctx.beginPath(); ctx.ellipse(0.7, 0.5, 3.1, 1.45, 0, 0, Math.PI * 2); ctx.fill();
   ctx.scale(face, 1);
-  const s1 = walk, s2 = -walk;
-  const k1 = s1 > 0 ? s1 * 0.28 : 0, k2 = s2 > 0 ? s2 * 0.28 : 0;
+  const st1 = walk * 1.55, st2 = -walk * 1.55;
+  const sx1 = ux * face * st1, sy1 = uy * st1 * 0.55;
+  const sx2 = ux * face * st2, sy2 = uy * st2 * 0.55;
   ctx.fillStyle = pants;
-  rr(ctx, -1.65, -3.9 + k1, 1.25, 3.0, 0.45); ctx.fill();
-  rr(ctx, 0.42, -3.9 + k2, 1.25, 3.0, 0.45); ctx.fill();
+  rr(ctx, -1.78 + sx1, -3.9 + sy1, 1.15, 3.0, 0.45); ctx.fill();
+  rr(ctx, 0.63 + sx2, -3.9 + sy2, 1.15, 3.0, 0.45); ctx.fill();
   ctx.fillStyle = '#2a2e35';
-  rr(ctx, -1.72, -1.0 + k1, 1.5, 1.0, 0.35); ctx.fill();
-  rr(ctx, 0.35, -1.0 + k2, 1.5, 1.0, 0.35); ctx.fill();
+  rr(ctx, -1.86 + sx1, -1.0 + sy1, 1.35, 1.0, 0.35); ctx.fill();
+  rr(ctx, 0.55 + sx2, -1.0 + sy2, 1.35, 1.0, 0.35); ctx.fill();
   const ty = -7.15 + bob;
   ctx.beginPath();
   ctx.moveTo(-1.95, ty + 0.9);
@@ -3980,11 +3990,11 @@ function drawPed(ctx, p) {
   ctx.fillStyle = shade(shirt, -0.10);
   rr(ctx, -1.75, ty + 1.9, 3.5, 0.55, 0.3); ctx.fill();
   ctx.fillStyle = shirt;
-  rr(ctx, -2.55, ty + 1.0 + s2 * 0.35, 0.85, 2.6, 0.42); ctx.fill();
-  rr(ctx, 1.70, ty + 1.0 + s1 * 0.35, 0.85, 2.6, 0.42); ctx.fill();
+  rr(ctx, -2.55 - sx2 * 0.55, ty + 1.0 + sy2 * 0.5, 0.85, 2.6, 0.42); ctx.fill();
+  rr(ctx, 1.70 - sx1 * 0.55, ty + 1.0 + sy1 * 0.5, 0.85, 2.6, 0.42); ctx.fill();
   ctx.fillStyle = skin;
-  rr(ctx, -2.55, ty + 3.45 + s2 * 0.35, 0.85, 0.85, 0.35); ctx.fill();
-  rr(ctx, 1.70, ty + 3.45 + s1 * 0.35, 0.85, 0.85, 0.35); ctx.fill();
+  rr(ctx, -2.55 - sx2 * 0.55, ty + 3.45 + sy2 * 0.5, 0.85, 0.85, 0.35); ctx.fill();
+  rr(ctx, 1.70 - sx1 * 0.55, ty + 3.45 + sy1 * 0.5, 0.85, 0.85, 0.35); ctx.fill();
   if (p.bag) {
     ctx.fillStyle = p.bagCol || '#8a5a3a';
     rr(ctx, 1.15, ty + 2.5, 1.6, 2.1, 0.5); ctx.fill();
@@ -4160,9 +4170,22 @@ function vehPolice(ctx, L, W, base) {
 function drawVehicle(ctx, v) {
   if (v.kind === '__ped') return drawPed(ctx, v);
   const K = KIND[v.kind] || KIND.car;
-  const gx = v.gx + (v.ox || 0) + (v.pull || 0) * (v.tox || 0) * 0.85;
-  const gy = v.gy + (v.oy || 0) + (v.pull || 0) * (v.toy || 0) * 0.85;
-  const wx = (gx - gy) * TW / 2, wy = (gx + gy) * TH / 2;
+  const offGX = (v.ox || 0) + (v.pull || 0) * (v.tox || 0) * 0.85;
+  const offGY = (v.oy || 0) + (v.pull || 0) * (v.toy || 0) * 0.85;
+  let wx = (v.gx - v.gy) * TW / 2, wy = (v.gx + v.gy) * TH / 2;
+  const csx = (offGX - offGY) * TW / 2, csy = (offGX + offGY) * TH / 2;
+  if (csx || csy) {
+    const ddx = v.tx - v.fx, ddy = v.ty - v.fy;
+    const ssx = (ddx - ddy) * TW / 2, ssy = (ddx + ddy) * TH / 2;
+    const sl = Math.hypot(ssx, ssy);
+    if (sl > 0.001) {
+      const px2 = -ssy / sl, py2 = ssx / sl;
+      const mag = Math.hypot(csx, csy);
+      const sgn = (csx * px2 + csy * py2) >= 0 ? 1 : -1;
+      wx += px2 * sgn * mag;
+      wy += py2 * sgn * mag;
+    } else { wx += csx; wy += csy; }
+  }
   const ang = v.ang || 0;
   const L = K.len, W = K.wid;
   const base = K.color || v.color || '#dfe4e9';
