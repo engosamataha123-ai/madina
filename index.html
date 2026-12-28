@@ -64,6 +64,10 @@
     <button id="undoBtn" class="tchip" aria-label="تراجع" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14H8"/></svg>
     </button>
+    <button id="netBtn" class="tchip" aria-label="عرض الشبكات" data-mode="off">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s5.5 5.8 5.5 9.4A5.5 5.5 0 0 1 6.5 12.4C6.5 8.8 12 3 12 3z"/></svg>
+    </button>
+    <span id="dayChip" class="dchip">الأحد · يوم 1</span>
   </div>
 </div>
 
@@ -155,6 +159,10 @@
     <div class="m-sec">
       <div class="m-row"><span>الطلب على البناء</span></div>
       <div id="demandBars" class="demand"></div>
+    </div>
+    <div class="m-sec">
+      <div class="m-row"><span>أماكن الحفظ</span></div>
+      <div id="slotList" class="slotlist"></div>
     </div>
     <div class="m-sec">
       <div id="statGrid" class="sgrid"></div>

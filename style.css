@@ -387,3 +387,24 @@ button{font-family:inherit;cursor:pointer}
 .tut-card h3{margin:0 0 10px;font-size:17px}
 .tut-card ol{margin:0 0 14px;padding-inline-start:18px;font-size:13px;line-height:1.9;color:var(--ink2)}
 .tut-card .mbtn{width:100%}
+
+/* ---------------- day chip + net view ---------------- */
+.dchip{
+  display:flex;align-items:center;height:34px;padding:0 11px;border-radius:12px;
+  background:var(--card);box-shadow:var(--sh);color:#4a6070;
+  font-size:11.5px;font-weight:700;white-space:nowrap;
+}
+#netBtn.on{background:#2f6f8f;color:#fff}
+#netBtn[data-mode="water"].on{background:#3b8fd4}
+
+/* ---------------- save slots ---------------- */
+.slotlist{display:flex;flex-direction:column;gap:7px}
+.slotrow{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:13px;
+  background:#f5f8fa;font-size:11.5px;
+}
+.slotrow.cur{background:#eaf7f0}
+.slotrow b{font-size:12px;font-weight:800;white-space:nowrap}
+.slotrow span{flex:1;color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slotbtns{display:flex;gap:6px}
+.mbtn.tiny{height:30px;padding:0 12px;border-radius:10px;font-size:11.5px;flex:0 0 auto}

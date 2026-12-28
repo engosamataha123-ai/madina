@@ -7,6 +7,8 @@
 const GRID = 20;
 const TW = 64, TH = 32;          // iso tile size (px at zoom 1)
 const SAVE_KEY = 'citybuilder.save.v1';
+let slot = 1;
+function keyFor(sl) { return sl === 1 ? SAVE_KEY : SAVE_KEY + '.s' + sl; }
 const START_COINS = 8000;
 const MIN_Z = 0.55, MAX_Z = 1.7;
 
@@ -51,6 +53,14 @@ const DEFS = {
       { name: 'ورشة',        cost: 420,  jobs: 12, power: 8,  water: 5,  income: 26 },
       { name: 'مصنع',        cost: 980,  jobs: 30, power: 18, water: 10, income: 66 },
       { name: 'مجمع صناعي',  cost: 2100, jobs: 60, power: 34, water: 18, income: 140 } ] },
+  plaza:  { name: 'ساحة', cat: 'fun', cost: 180, upkeep: 2, radius: 3, happy: true,
+            desc: 'ساحة مرصوفة بترفع السعادة' },
+  grandpark: { name: 'حديقة كبيرة', cat: 'fun', cost: 900, upkeep: 8, radius: 6, happy: true, size: 2,
+            unlock: 70, desc: 'حديقة ببحيرة ونافورة' },
+  museum: { name: 'متحف', cat: 'fun', cost: 7000, upkeep: 45, radius: 7, happy: true, size: 2,
+            unlock: 200, landmark: 1, income: 180, desc: 'متحف المدينة — ثقافة وسعادة' },
+  stadium: { name: 'ملعب', cat: 'fun', cost: 9000, upkeep: 55, radius: 9, happy: true, size: 2,
+            unlock: 250, landmark: 1, income: 220, desc: 'ملعب كبير — سعادة واسعة ودخل' },
   tower:  { name: 'برج المدينة', cat: 'svc', cost: 6000, upkeep: 40, power: 22, water: 10,
             income: 150, radius: 6, happy: true, unlock: 150, size: 2, landmark: 1,
             desc: 'علامة المدينة — سعادة ودخل للسكان' },
@@ -82,6 +92,7 @@ const CATS = [
   { id: 'com',  name: 'تجاري' },
   { id: 'ind',  name: 'صناعة' },
   { id: 'svc',  name: 'خدمات' },
+  { id: 'fun',  name: 'ترفيه' },
   { id: 'road', name: 'طرق' },
 ];
 
@@ -90,7 +101,7 @@ function newState() {
   return {
     coins: START_COINS, tiles: new Array(GRID * GRID).fill(null), born: Date.now(),
     earned: 0, roadsBuilt: 0, builtTotal: 0, missions: [],
-    tax: 8, debt: 0, ach: [], firesOut: 0, incidents: 0, hist: []
+    tax: 8, debt: 0, ach: [], firesOut: 0, incidents: 0, hist: [], day: 0
   };
 }
 let state = newState();
@@ -105,6 +116,7 @@ let time = 0, lastT = 0;
 const DAY_LEN = 300;            // seconds for one full day
 let dayT = 0.30;                // 0 sunrise, .25 noon, .5 sunset, .75 midnight
 let NIGHT = 0, GOLD = 0, skyT = -1;
+const DAY_NAMES = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const SKY_KEYS = [
   { t: 0.00, top: '#5f6fa6', mid: '#f0b184', bot: '#ffd8ad', n: 0.52 },
   { t: 0.08, top: '#8ec6e6', mid: '#c6e4f1', bot: '#e7f3f9', n: 0.08 },
@@ -157,6 +169,8 @@ function makeGlow() {
 }
 let LIGHTS = [], LIT_ART = false, ART_ORIGIN = { x: 0, y: 0 }, VB = { l: -9e5, r: 9e5, t: -9e5, b: 9e5 };
 const SH = { x: 6.4, y: 3.7 };
+const WX = { rain: 0, target: 0, t: 55 };
+let netView = 0;
 
 const idx = (x, y) => y * GRID + x;
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
@@ -213,20 +227,24 @@ function save() {
       if (!isAnchor(t, x, y)) continue;
       cells.push([idx(x, y), t.t, t.lv || 0, t.v || 0, sizeOf(t), t.dir === undefined ? -1 : t.dir, t.dmg ? 1 : 0]);
     }
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
+    localStorage.setItem(keyFor(slot), JSON.stringify({
       v: 3, coins: Math.round(state.coins * 100) / 100, cells, born: state.born,
       day: Math.round(dayT * 1000) / 1000, earn: Math.round(state.earned),
       roads: state.roadsBuilt, btot: state.builtTotal,
       mis: state.missions.map(m => [m.k, m.n, m.r, m.done ? 1 : 0]),
+      day: state.day || 0,
       tax: state.tax, debt: Math.round(state.debt), ach: state.ach,
       fo: state.firesOut, ic: state.incidents,
       t: Date.now()
     }));
+    localStorage.setItem(keyFor(slot) + '.meta', JSON.stringify({
+      pop: Math.round(stats.pop), coins: Math.round(state.coins), t: Date.now(), day: state.day || 0
+    }));
   } catch (e) { /* storage full / private mode */ }
 }
-function load() {
+function load(sl) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(keyFor(sl || slot));
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.cells)) return false;
@@ -243,6 +261,7 @@ function load() {
     state.coins = typeof d.coins === 'number' ? d.coins : START_COINS;
     state.born = d.born || Date.now();
     state.earned = d.earn || 0;
+    state.day = d.day || 0;
     if (typeof d.tax === 'number') state.tax = Math.max(0, Math.min(20, d.tax));
     state.debt = d.debt || 0;
     state.ach = Array.isArray(d.ach) ? d.ach : [];
@@ -259,10 +278,58 @@ function load() {
     return true;
   } catch (e) { return false; }
 }
+function slotMeta(sl) {
+  try {
+    const raw = localStorage.getItem(keyFor(sl));
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    const m = JSON.parse(localStorage.getItem(keyFor(sl) + '.meta') || '{}');
+    return { coins: Math.round(d.coins || 0), pop: m.pop || 0, t: m.t || d.t || 0, day: m.day || 0, cells: (d.cells || []).length };
+  } catch (e) { return null; }
+}
+function switchSlot(n) {
+  if (n === slot) return;
+  save();
+  slot = n;
+  const meta = slotMeta(n);
+  if (meta) {
+    if (!load(n)) return;
+    recompute();
+    refreshHud();
+    rebuildList();
+    camToCentre(true);
+    if (!state.missions || !state.missions.length) seedMissions();
+    renderGoals();
+    syncTraffic(); syncFleet(); syncPeds();
+    toast('فتحت مكان الحفظ ' + n, 'good');
+  } else {
+    state = newState();
+    seedMissions();
+    recompute(); refreshHud(); rebuildList(); camToCentre(true);
+    syncTraffic(); syncFleet(); syncPeds();
+    toast('مكان ' + n + ' فاضي — مدينة جديدة', 'good');
+  }
+  save();
+  INC.list.length = 0;
+  VEH.cars.length = 0;
+  VEH.fleet.length = 0;
+  BUS.veh = null;
+  BUS.stops = [];
+  PED.list.length = 0;
+  lastPlace = null;
+  syncUndo();
+  syncTraffic(); syncFleet(); syncPeds();
+  if (manageOpen) renderManage();
+}
+function clearSlot(n) {
+  try { localStorage.removeItem(keyFor(n)); localStorage.removeItem(keyFor(n) + '.meta'); } catch (e) {}
+  if (manageOpen) renderManage();
+  toast('اتمسح مكان الحفظ ' + n, 'bad');
+}
 function resetCity() {
   state = newState();
   seedMissions();
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  try { localStorage.removeItem(keyFor(slot)); localStorage.removeItem(keyFor(slot) + '.meta'); } catch (e) {}
   recompute(); refreshHud(); save(); camToCentre(true);
   if (typeof setTool === 'function') { setTool(null); closeInfo(); }
 }
@@ -608,6 +675,12 @@ function drawRoad(ctx, conn, gx, gy) {
   const s = 0.05;
   poly(ctx, [L(-.5 + s, -.5 + s), L(.5 - s, -.5 + s), L(.5 - s, .5 - s), L(-.5 + s, .5 - s)], '#4b525b');
   poly(ctx, [L(-.5 + s, -.5 + s), L(0, 0), L(-.5 + s, .5 - s)], 'rgba(255,255,255,.035)');
+  if (WX.rain > 0.08) {
+    poly(ctx, [L(-.5 + s, -.5 + s), L(.5 - s, -.5 + s), L(.5 - s, .5 - s), L(-.5 + s, .5 - s)],
+         'rgba(150,190,225,' + (0.16 * WX.rain).toFixed(3) + ')');
+    poly(ctx, [L(-.5 + s, -.5 + s), L(0, 0), L(-.5 + s, .5 - s)],
+         'rgba(230,245,255,' + (0.18 * WX.rain).toFixed(3) + ')');
+  }
   const n = ((conn & 1) ? 1 : 0) + ((conn & 2) ? 1 : 0) + ((conn & 4) ? 1 : 0) + ((conn & 8) ? 1 : 0);
   const sx = (conn & 1) && (conn & 2), sy = (conn & 4) && (conn & 8);
   // sidewalks along the sides that do not open onto another road
@@ -1091,6 +1164,165 @@ function drawCivic(ctx, kind, dir, doorOpen, tt) {
   if (wingBehind) { drawWing(); drawMain(); } else { drawMain(); drawWing(); }
 }
 
+/* ---------------- extra building variants (different massing) ---------------- */
+function drawRes1b(ctx, v) {
+  diamond(ctx, 0.01, '#9ccb73');
+  const s = 0.26, h = 30;
+  const wall = HOUSE_WALL[(v + 2) % HOUSE_WALL.length];
+  const p = drawBox(ctx, -s, -s, s, s, h, wall);
+  winGrid(ctx, p.D, p.C, h, { rows: 2, cols: 2, v0: .12, v1: .84, fill: '#93c7e3' });
+  winGrid(ctx, p.B, p.C, h, { rows: 2, cols: 2, v0: .12, v1: .84, fill: '#7fb6d6' });
+  poly(ctx, wallQuad(p.B, p.C, 0.10, 0.90, h * 0.42, h * 0.48), '#efe9db');
+  poly(ctx, wallQuad(p.B, p.C, 0.10, 0.90, h * 0.48, h * 0.53), 'rgba(88,108,124,.38)');
+  poly(ctx, wallQuad(p.B, p.C, 0.40, 0.62, 0, 11), '#7a5236');
+  poly(ctx, p.top, shade(wall, 0.14));
+  ctx.save(); ctx.translate(0, -h);
+  drawBox(ctx, -s + 0.02, -s + 0.02, s - 0.02, s - 0.02, 2.4, '#cbbfa8');
+  drawBox(ctx, -0.12, -0.12, 0.04, 0.04, 8, '#8fb6c8');
+  ctx.restore();
+}
+function drawRes1c(ctx, v) {
+  diamond(ctx, 0.01, '#9ccb73');
+  poly(ctx, [L(-.44, -.44), L(.44, -.44), L(.44, .44), L(-.44, .44)], null, '#d8cbb0', 2.2);
+  const h = 17;
+  const wall = HOUSE_WALL[(v + 1) % HOUSE_WALL.length];
+  const p = drawBox(ctx, -0.30, -0.30, 0.04, 0.30, h, wall);
+  const q = drawBox(ctx, 0.04, -0.30, 0.30, 0.04, h + 7, shade(wall, -0.04));
+  winGrid(ctx, p.D, p.C, h, { rows: 1, cols: 1, v0: .3, v1: .8, fill: '#93c7e3' });
+  winGrid(ctx, q.B, q.C, h + 7, { rows: 1, cols: 1, v0: .3, v1: .8, fill: '#7fb6d6' });
+  poly(ctx, wallQuad(p.B, p.C, 0.22, 0.78, 0, 7), '#8a5a3b');
+  poly(ctx, wallQuad(p.B, p.C, 0.18, 0.82, 7, 9), '#b5643f');
+  tree(ctx, -19, 13, 0.5, '#4f9d52');
+  tree(ctx, 17, 15, 0.44, '#57a85a');
+}
+function drawRes2b(ctx, v) {
+  diamond(ctx, 0.01, '#9ccb73');
+  const s = 0.34, h = 34;
+  const wall = HOUSE_WALL[(v + 3) % HOUSE_WALL.length];
+  const p = drawBox(ctx, -s, -s, s, s, h, wall);
+  winGrid(ctx, p.D, p.C, h, { rows: 3, cols: 3, v0: .1, v1: .86, fill: '#93c7e3' });
+  winGrid(ctx, p.B, p.C, h, { rows: 3, cols: 3, v0: .1, v1: .86, fill: '#7fb6d6' });
+  for (let i = 1; i <= 2; i++) {
+    const vv = h * (0.12 + i * 0.29);
+    poly(ctx, wallQuad(p.B, p.C, 0.05, 0.95, vv - 2.6, vv), '#e9e3d6');
+    poly(ctx, wallQuad(p.D, p.C, 0.05, 0.95, vv - 2.6, vv), '#f2ece0');
+  }
+  poly(ctx, p.top, shade(wall, 0.14));
+  ctx.save(); ctx.translate(0, -h);
+  drawBox(ctx, -0.16, -0.16, 0.10, 0.10, 6, '#c9bda6');
+  ctx.restore();
+}
+function drawCom1b(ctx, v) {
+  diamond(ctx, 0.01, '#cfcabb');
+  const s = 0.30, h = 21;
+  const p = drawBox(ctx, -s, -s, s, s, h, '#f0e0d0');
+  for (let i = 0; i < 5; i++) {
+    const u0 = 0.02 + i * 0.2, u1 = u0 + 0.17;
+    poly(ctx, wallQuad(p.B, p.C, u0, u1, 11, 16), i % 2 ? '#e05a4e' : '#fbf4e8');
+    poly(ctx, wallQuad(p.D, p.C, u0, u1, 11, 16), i % 2 ? shade('#e05a4e', -0.12) : shade('#fbf4e8', -0.12));
+  }
+  poly(ctx, wallQuad(p.B, p.C, 0.08, 0.46, 2, 10), '#8fc4dd');
+  poly(ctx, wallQuad(p.D, p.C, 0.08, 0.46, 2, 10), '#a3d2e8');
+  poly(ctx, wallQuad(p.B, p.C, 0.56, 0.92, 0, 11), '#5d7f92');
+  poly(ctx, wallQuad(p.D, p.C, 0.08, 0.92, 17, 20), '#2f9e6b');
+  ctx.save(); ctx.translate(0, -h);
+  drawBox(ctx, -0.10, -0.10, 0.12, 0.12, 5, '#cbbfa8');
+  ctx.restore();
+}
+
+/* ---------------- parks, plazas, landmarks ---------------- */
+function drawPlaza(ctx) {
+  poly(ctx, [L(-.5, -.5), L(.5, -.5), L(.5, .5), L(-.5, .5)], '#d9d3c6');
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    const x0 = -0.44 + i * 0.30, y0 = -0.44 + j * 0.30;
+    poly(ctx, [L(x0, y0), L(x0 + 0.26, y0), L(x0 + 0.26, y0 + 0.26), L(x0, y0 + 0.26)],
+         ((i + j) % 2) ? '#e6e1d6' : '#cfc9bc');
+  }
+  drawBox(ctx, -0.10, -0.10, 0.10, 0.10, 4, '#e9e4d8');
+  ctx.save(); ctx.translate(0, -4);
+  cyl(ctx, 0, 0, 4.2, 2.3, 13, '#dfe6ea');
+  circle(ctx, 0, -14, 2.4, '#ffd05c');
+  ctx.globalAlpha = blink(time, 0.6);
+  circle(ctx, 0, -14, 4.6, 'rgba(255,208,92,.35)');
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  ctx.fillStyle = '#a9805a';
+  ctx.fillRect(-20, -3.4, 9, 2.8);
+  ctx.fillRect(12, -3.4, 9, 2.8);
+}
+function drawGrandPark(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2, '#6aa85a', { topFill: '#79b95f', edge: false });
+  poly(ctx, [L(-0.46, 0.30), L(1.46, 0.30), L(1.46, 0.52), L(-0.46, 0.52)], '#e2d6b4');
+  poly(ctx, [L(0.30, -0.46), L(0.52, -0.46), L(0.52, 1.46), L(0.30, 1.46)], '#e2d6b4');
+  const c = L(0.98, 0.98);
+  circle(ctx, c.x, c.y, 17, '#cfe0c8');
+  circle(ctx, c.x, c.y, 14, '#5aa9d6');
+  circle(ctx, c.x, c.y - 2, 10, '#7fc4e8');
+  const t2 = time * 1.5;
+  for (let i = 0; i < 4; i++) {
+    const a = t2 + i * 1.7;
+    ctx.globalAlpha = 0.5;
+    circle(ctx, c.x + Math.cos(a) * 8, c.y - 6 - Math.abs(Math.sin(a)) * 8, 1.6, '#dff3ff');
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#a8cfe4';
+  ctx.fillRect(c.x - 1, c.y - 18, 2, 12);
+  const spots = [[0.12, 0.12], [0.12, 0.82], [0.82, 0.12], [0.68, 0.68], [1.2, 0.3]];
+  for (let i = 0; i < spots.length; i++) {
+    const q = L(spots[i][0], spots[i][1]);
+    tree(ctx, q.x, q.y, 0.6 + (i % 3) * 0.1, i % 2 ? '#4f9d52' : '#57a85a');
+  }
+  ctx.fillStyle = '#a9805a';
+  const b1 = L(0.62, 0.16), b2 = L(0.16, 0.62);
+  ctx.fillRect(b1.x - 4, b1.y - 2, 9, 2.6);
+  ctx.fillRect(b2.x - 4, b2.y - 2, 9, 2.6);
+}
+function drawStadium(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.4, '#cdd1cf', { topFill: '#e0e3e0', edge: false });
+  const c = L(0.5, 0.5);
+  for (let i = 2; i >= 0; i--) {
+    ctx.fillStyle = ['#e4e8eb', '#d3d9dd', '#c2c9cf'][i];
+    ctx.beginPath(); ctx.ellipse(c.x, c.y - i * 4, 44 - i * 5, 25 - i * 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#4f9d52';
+  ctx.beginPath(); ctx.ellipse(c.x, c.y - 12, 24, 12.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.65)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(c.x, c.y - 12, 18, 9, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(c.x, c.y - 21); ctx.lineTo(c.x, c.y - 3); ctx.stroke();
+  for (const dx of [-34, 34]) {
+    ctx.fillStyle = '#9aa6b2';
+    ctx.fillRect(c.x + dx - 1.2, c.y - 26, 2.4, 26);
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillRect(c.x + dx - 4, c.y - 29, 8, 3.4);
+  }
+  ctx.globalAlpha = blink(time, 1.7);
+  circle(ctx, c.x, c.y - 30, 2.4, '#ffd05c');
+  ctx.globalAlpha = 1;
+}
+function drawMuseum(ctx) {
+  drawBox(ctx, -0.46, -0.46, 1.46, 1.46, 2.6, '#cdd1cf', { topFill: '#e0e3e0', edge: false });
+  poly(ctx, [L(-0.40, -0.40), L(1.40, -0.40), L(1.40, 1.40), L(-0.40, 1.40)], 'rgba(255,255,255,.16)');
+  const H = 32;
+  const p = drawBox(ctx, -0.16, -0.16, 1.16, 1.16, H, '#f2ecdc', { topFill: '#e6dfcc' });
+  for (let i = 0; i < 5; i++) {
+    const u = 0.05 + i * 0.19;
+    poly(ctx, wallQuad(p.D, p.C, u, u + 0.07, 0, H - 7), '#fbf7ee');
+    poly(ctx, wallQuad(p.B, p.C, u, u + 0.07, 0, H - 7), '#e6ddc9');
+  }
+  poly(ctx, wallQuad(p.D, p.C, 0, 1, H - 7, H - 1.5), '#e8e0cb');
+  poly(ctx, wallQuad(p.B, p.C, 0, 1, H - 7, H - 1.5), '#d8cfb8');
+  poly(ctx, wallQuad(p.B, p.C, 0.42, 0.58, 0, 12), '#8a7a5c');
+  ctx.save(); ctx.translate(0, -H);
+  const mid = L(0.5, 0.5);
+  circle(ctx, mid.x, mid.y - 2, 17, '#cfe0e2');
+  circle(ctx, mid.x - 5, mid.y - 8, 9, '#e6f0f2');
+  ctx.globalAlpha = blink(time, 2.4);
+  circle(ctx, mid.x, mid.y - 20, 2, '#ffd05c');
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 /* ---------------- small street props so plots are not identical ---------------- */
 function drawProps(ctx, tile) {
   const a = hash2(tile.ax * 5 + 3, tile.ay * 3 + 7);
@@ -1225,6 +1457,11 @@ function drawLandmark(ctx, v) {
 }
 
 /* ---------------- dispatcher ---------------- */
+const VAR_ART = {
+  res: [[drawRes1, drawRes1b, drawRes1c], [drawRes2, drawRes2b], [drawRes3]],
+  com: [[drawCom1, drawCom1b], [drawCom2], [drawCom3]],
+  ind: [[drawInd1], [drawInd2], [drawInd3]]
+};
 const ART = {
   res: [drawRes1, drawRes2, drawRes3],
   com: [drawCom1, drawCom2, drawCom3],
@@ -1237,7 +1474,16 @@ function drawTileArt(ctx, tile, opt) {
   if (t === 'factory') return drawFactory(ctx, tile.v || 0);
   if (ART[t] || t === 'police' || t === 'fire') drawProps(ctx, tile);
   if (t === 'tower') return drawLandmark(ctx, tile.v || 0);
-  if (ART[t]) return ART[t][lv](ctx, tile.v || 0);
+  if (ART[t]) {
+    const set = VAR_ART[t] && VAR_ART[t][lv];
+    const vi = (((tile.ax || 0) * 5 + (tile.ay || 0) * 7) % 3 + 3) % 3;
+    if (set && set.length > 1) return set[vi % set.length](ctx, tile.v || 0);
+    return ART[t][lv](ctx, tile.v || 0);
+  }
+  if (t === 'plaza') return drawPlaza(ctx);
+  if (t === 'grandpark') return drawGrandPark(ctx);
+  if (t === 'stadium') return drawStadium(ctx);
+  if (t === 'museum') return drawMuseum(ctx);
   if (t === 'power') return drawPower(ctx);
   if (t === 'water') return drawWater(ctx);
   if (t === 'park') return drawPark(ctx);
@@ -1578,6 +1824,37 @@ function applyWorld() {
   ctx.scale(cam.z, cam.z);
   ctx.translate(-cam.x, -cam.y);
 }
+function lightState(x, y) {
+  const ph = (time / 14 + hash2(x * 3 + 1, y * 5 + 2) * 0.28) % 1;
+  if (ph < 0.42) return { x: 2, y: 0 };
+  if (ph < 0.48) return { x: 1, y: 0 };
+  if (ph < 0.90) return { x: 0, y: 2 };
+  if (ph < 0.96) return { x: 0, y: 1 };
+  return { x: 0, y: 0 };
+}
+function drawTrafficLight(x, y, p) {
+  const st = lightState(x, y);
+  const a = L(0.40, -0.40);
+  const bx = a.x, by = a.y;
+  ctx.save();
+  ctx.strokeStyle = '#4c5560';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 16); ctx.stroke();
+  ctx.fillStyle = '#39424b';
+  rr(ctx, bx - 2.4, by - 25, 4.8, 11, 1.6);
+  ctx.fill();
+  const lamps = [['#ff4a3d', st.x === 2 || st.y === 2], ['#ffc247', st.x === 1 || st.y === 1], ['#49d07a', st.x === 0 && st.y === 0]];
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = lamps[i][1] ? lamps[i][0] : 'rgba(30,40,50,.55)';
+    circle(ctx, bx, by - 23 + i * 3.2, 1.5);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (NIGHT > 0.15) {
+    const on = lamps[0][1] ? '#ff5a4a' : lamps[2][1] ? '#49d07a' : '#ffc247';
+    LIGHTS.push({ x: p.x + bx, y: p.y + by - 20, r: 13, a: 0.5 });
+  }
+}
 function drawLamp(x, y, p) {
   if (((x * 3 + y * 7) % 6) !== 0) return;
   const a = L(0.34, 0.34);
@@ -1592,6 +1869,132 @@ function drawLamp(x, y, p) {
   ctx.restore();
   if (NIGHT > 0.15 && LIGHTS.length < 380) LIGHTS.push({ x: p.x + a.x + 1.7, y: p.y + a.y - 15, r: 27, a: 0.5 });
 }
+function netNodes() {
+  const isP = netView === 1;
+  const hubs = [], cons = [];
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t) continue;
+    const x = i % GRID, y = (i / GRID) | 0;
+    if (!isAnchor(t, x, y)) continue;
+    const d = DEFS[t.t];
+    const p = tileWorld(x + 0.5, y + 0.5);
+    if (isP ? d.supplyPower : d.supplyWater) { hubs.push(p); continue; }
+    const need = isP ? (d.power || (d.levels && d.levels[0].power)) : (d.water || (d.levels && d.levels[0].water));
+    if (need) cons.push(p);
+  }
+  return { hubs: hubs, cons: cons };
+}
+
+function drawNetView() {
+  if (!netView) return;
+  const isP = netView === 1;
+  const col = isP ? '255,198,60' : '90,185,255';
+  const use = isP ? stats.powerUse : stats.waterUse;
+  const sup = isP ? stats.powerSupply : stats.waterSupply;
+  const ratio = use > 0 ? Math.min(1, sup / use) : 1;
+  const N = netNodes(), hubs = N.hubs, cons = N.cons;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < hubs.length; i++) {
+    const h = hubs[i];
+    const g = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, TW * 1.45);
+    g.addColorStop(0, 'rgba(' + col + ',.40)');
+    g.addColorStop(0.55, 'rgba(' + col + ',.15)');
+    g.addColorStop(1, 'rgba(' + col + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(h.x, h.y, TW * 1.45, TH * 1.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (hubs.length) {
+    ctx.setLineDash([5, 6]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(' + col + ',' + (ratio >= 0.999 ? 0.52 : 0.34) + ')';
+    for (let i = 0; i < cons.length; i++) {
+      const c = cons[i];
+      let best = hubs[0], bd = 1e12;
+      for (let j = 0; j < hubs.length; j++) {
+        const h = hubs[j];
+        const d2 = (h.x - c.x) * (h.x - c.x) + (h.y - c.y) * (h.y - c.y);
+        if (d2 < bd) { bd = d2; best = h; }
+      }
+      ctx.beginPath();
+      ctx.moveTo(best.x, best.y - 6);
+      ctx.quadraticCurveTo((best.x + c.x) / 2, (best.y + c.y) / 2 - 10, c.x, c.y - 4);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  const okCol = ratio >= 0.999 ? '46,168,110' : (ratio >= 0.6 ? '224,160,44' : '214,74,62');
+  for (let i = 0; i < cons.length; i++) {
+    const c = cons[i];
+    ctx.beginPath();
+    ctx.arc(c.x, c.y - 4, 4.4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + okCol + ',.95)';
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    ctx.stroke();
+  }
+  for (let i = 0; i < hubs.length; i++) {
+    const h = hubs[i];
+    ctx.beginPath();
+    ctx.arc(h.x, h.y - 11, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgb(' + col + ')';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(h.x, h.y - 11, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawNetLegend() {
+  if (!netView) return;
+  const isP = netView === 1;
+  const use = isP ? stats.powerUse : stats.waterUse;
+  const sup = isP ? stats.powerSupply : stats.waterSupply;
+  const ratio = use > 0 ? Math.min(1, sup / use) : 1;
+  const bad = ratio < 0.999;
+  const label = (isP ? '\u0634\u0628\u0643\u0629 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621' : '\u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u064a\u0627\u0647') + '  ' + Math.round(sup) + ' / ' + Math.round(use);
+  const sub = bad
+    ? (isP ? '\u0646\u0627\u0642\u0635 \u2014 \u0627\u0628\u0646\u0650 \u0645\u062d\u0637\u0629 \u0643\u0647\u0631\u0628\u0627\u0621' : '\u0646\u0627\u0642\u0635 \u2014 \u0627\u0628\u0646\u0650 \u0628\u0631\u062c \u0645\u064a\u0627\u0647')
+    : '\u0643\u0644 \u0627\u0644\u0645\u0628\u0627\u0646\u064a \u0645\u062a\u0635\u0644\u0629';
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = 'bold 13px system-ui,-apple-system,sans-serif';
+  const w1 = ctx.measureText(label).width;
+  ctx.font = '11px system-ui,-apple-system,sans-serif';
+  const w2 = ctx.measureText(sub).width;
+  const w = Math.max(w1, w2) + 40;
+  const x = (W - w) / 2, y = Math.max(96, H - 214), h = 46;
+  ctx.fillStyle = 'rgba(14,26,36,.84)';
+  rr(ctx, x, y, w, h, 15);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x + w - 15, y + 15, 5, 0, Math.PI * 2);
+  ctx.fillStyle = bad ? '#e0663f' : '#4fbf87';
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'ltr';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 13px system-ui,-apple-system,sans-serif';
+  ctx.fillText(label, x + w / 2 - 8, y + 15);
+  ctx.fillStyle = 'rgba(255,255,255,.74)';
+  ctx.font = '11px system-ui,-apple-system,sans-serif';
+  ctx.fillText(sub, x + w / 2, y + 33);
+  ctx.restore();
+}
+
 function drawNightWash() {
   if (NIGHT < 0.02 && GOLD < 0.03) return;
   ctx.save();
@@ -1635,6 +2038,7 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
   applyWorld();
+  if (shake > 0.05) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   drawSkyline();
   if (G.cv) ctx.drawImage(G.cv, G.x0, G.y0, G.w, G.h);
   drawRingTrees();
@@ -1689,6 +2093,8 @@ function draw() {
       drawTileArt(ctx, it.t, { conn: it.t.t === 'road' ? roadConn(it.x, it.y) : 0, door: it.t.door || 0, gx: it.x, gy: it.y });
     }
     if (it.t.t === 'road') drawLamp(it.x, it.y, p);
+    if (it.t.t === 'road' && roadDegree(it.x, it.y) >= 3) drawTrafficLight(it.x, it.y, p);
+    if (it.t.t === 'road') drawBusStop(it.x, it.y, p);
     if (it.t.dmg) drawDamageMark(it.t, it.sz);
     ctx.restore();
   }
@@ -1709,12 +2115,15 @@ function draw() {
     }
     ctx.restore();
   }
+  drawNetView();
   drawIncidents();
   drawPar();
   ctx.restore();
   drawNightWash();
   drawLights();
   drawBirds();
+  drawRain();
+  drawNetLegend();
 }
 
 function drawDamageMark(t, sz) {
@@ -1845,7 +2254,8 @@ function setTool(t) {
 /* ---------- build sheet ---------- */
 const EXTRA = { ind: ['factory'] };
 function itemsFor(c) {
-  if (c === 'svc') return ['power', 'water', 'park', 'police', 'fire', 'hospital', 'gov', 'tower'];
+  if (c === 'svc') return ['power', 'water', 'police', 'fire', 'hospital', 'gov', 'tower'];
+  if (c === 'fun') return ['park', 'plaza', 'grandpark', 'museum', 'stadium'];
   if (c === 'road') return ['road'];
   return EXTRA[c] ? [c].concat(EXTRA[c]) : [c];
 }
@@ -1860,7 +2270,9 @@ function subLine(type, d) {
   }
   if (d.supplyPower) return 'توفّر ' + d.supplyPower + ' كهرباء';
   if (d.supplyWater) return 'توفّر ' + d.supplyWater + ' مياه';
-  if (type === 'park') return 'بترفع السعادة';
+  if (type === 'park' || type === 'plaza') return 'بترفع السعادة';
+  if (type === 'grandpark') return 'سعادة لمساحة كبيرة';
+  if (type === 'museum' || type === 'stadium') return 'علامة مدينة · +' + d.income + '/د';
   if (type === 'factory') return fmt(d.jobs) + ' وظيفة · +' + d.income + '/د';
   if (type === 'tower') return '+' + d.income + '/د · سعادة كبيرة';
   if (d.crew) return 'جراج + عربية بتلف المدينة';
@@ -2152,6 +2564,14 @@ function bindUI() {
   $('speedBtn').addEventListener('click', () => setSpeed(gspeed === 1 ? 2 : gspeed === 2 ? 0 : 1));
   $('statBtn').addEventListener('click', () => { if (manageOpen) closeManage(); else openManage(); });
   $('undoBtn').addEventListener('click', undoLast);
+  $('netBtn').addEventListener('click', () => {
+    netView = (netView + 1) % 3;
+    $('netBtn').classList.toggle('on', netView > 0);
+    $('netBtn').setAttribute('data-mode', netView === 1 ? 'power' : netView === 2 ? 'water' : 'off');
+    toast(netView === 1 ? '\u0634\u0628\u0643\u0629 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621: \u0627\u0644\u062e\u0637\u0648\u0637 \u0645\u0646 \u0627\u0644\u0645\u062d\u0637\u0629 \u0644\u0643\u0644 \u0645\u0628\u0646\u0649' :
+          netView === 2 ? '\u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u064a\u0627\u0647: \u0627\u0644\u062e\u0637\u0648\u0637 \u0645\u0646 \u0628\u0631\u062c \u0627\u0644\u0645\u064a\u0627\u0647 \u0644\u0643\u0644 \u0645\u0628\u0646\u0649' : '\u0642\u0641\u0644\u062a \u0639\u0631\u0636 \u0627\u0644\u0634\u0628\u0643\u0627\u062a', 'good');
+    needsDraw = true;
+  });
   $('manageClose').addEventListener('click', closeManage);
   $('taxRange').addEventListener('input', e => {
     state.tax = +e.target.value;
@@ -2210,7 +2630,9 @@ function bindUI() {
    SKY, INCIDENTS, GOALS
    ===================================================================== */
 function updateSky(dt) {
+  const prev = dayT;
   dayT = (dayT + dt / DAY_LEN) % 1;
+  if (dayT < prev) newDay();
   const sk = skyAt(dayT);
   NIGHT = sk.n;
   const el = Math.sin(dayT * Math.PI * 2);
@@ -2219,11 +2641,81 @@ function updateSky(dt) {
     skyT = time;
     if (!skyEl) skyEl = document.querySelector('.sky');
     if (skyEl) {
-      skyEl.style.background = 'linear-gradient(180deg,' + sk.top + ' 0%,' + sk.mid + ' 54%,' + sk.bot + ' 100%)';
+      const rn = WX.rain;
+      const top = rn > 0.05 ? mixCol(sk.top, '#5b6672', rn * 0.6) : sk.top;
+      const mid = rn > 0.05 ? mixCol(sk.mid, '#6b7682', rn * 0.6) : sk.mid;
+      const bot = rn > 0.05 ? mixCol(sk.bot, '#7a848f', rn * 0.55) : sk.bot;
+      skyEl.style.background = 'linear-gradient(180deg,' + top + ' 0%,' + mid + ' 54%,' + bot + ' 100%)';
       const st = skyEl.querySelector('.stars'), mo = skyEl.querySelector('.moon');
       if (st) st.style.opacity = (NIGHT * 0.9).toFixed(2);
       if (mo) mo.style.opacity = Math.max(0, NIGHT * 1.1 - 0.12).toFixed(2);
     }
+  }
+}
+
+let shake = 0;
+function quake() {
+  const cands = [];
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t || t.t === 'road' || t.dmg) continue;
+    if (!isAnchor(t, i % GRID, Math.floor(i / GRID))) continue;
+    cands.push(t);
+  }
+  if (cands.length < 3) return;
+  const hits = Math.min(cands.length, 2 + ((Math.random() * 3) | 0));
+  for (let i = 0; i < hits && cands.length; i++) {
+    const t = cands.splice((Math.random() * cands.length) | 0, 1)[0];
+    if (!t || t.dmg) continue;
+    t.dmg = 1;
+    t.pop = performance.now();
+    burst(t.ax + sizeOf(t) / 2, t.ay + sizeOf(t) / 2, 16, '#cbb79a');
+  }
+  shake = 7;
+  recompute(); refreshHud(); save();
+  toast('زلزال! ' + hits + ' مبانٍ اتضررت — دوس عليها واصلحها', 'bad');
+  buzz(120);
+  beep(90, 0.5, 'sawtooth', 0.06);
+}
+
+function updateWeather(dt) {
+  WX.t -= dt;
+  if (WX.t <= 0) {
+    if (WX.target > 0) { WX.target = 0; WX.t = 55 + Math.random() * 70; }
+    else { WX.target = 1; WX.t = 26 + Math.random() * 16; toast('الدنيا هتمطر — خد بالك من الطرق', 'good'); }
+  }
+  WX.rain += (WX.target - WX.rain) * Math.min(1, dt * 0.35);
+  if (WX.rain < 0.004) WX.rain = 0;
+}
+function drawRain() {
+  if (WX.rain < 0.02) return;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.strokeStyle = 'rgba(214,232,246,' + (0.42 * WX.rain).toFixed(2) + ')';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  const t0 = time * 900;
+  for (let i = 0; i < 64; i++) {
+    const sx = ((i * 137.5 + t0 * 0.22) % (W + 60)) - 30;
+    const sy = ((i * 211.7 + t0) % (H + 80)) - 40;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx - 5, sy + 17);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function newDay() {
+  state.day = (state.day || 0) + 1;
+  const chip = $('dayChip');
+  if (chip) chip.textContent = DAY_NAMES[state.day % 7] + ' · يوم ' + (state.day + 1);
+  if (state.day > 0 && state.day % 30 === 0) {
+    const collect = Math.round(stats.income * 22);
+    state.coins += collect;
+    state.earned += collect;
+    toast('آخر الشهر: تحصيل ضرايب +' + fmt(collect) + ' عملة', 'good');
+    beep(840, 0.14, 'sine', 0.05);
+    save();
   }
 }
 
@@ -2362,31 +2854,47 @@ function drawChart() {
   const g = cv.getContext('2d');
   const w = cv.width, h = cv.height;
   g.clearRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(20,40,55,.10)';
-  g.lineWidth = 1;
-  for (let i = 1; i < 4; i++) { const y = h * i / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
   const hist = state.hist || [];
+  const series = [
+    { i: 0, col: '#2f9e6b', name: 'السكان', min: 1 },
+    { i: 1, col: '#e9a13b', name: 'الدخل', min: 1 },
+    { i: 2, col: '#3b8fd4', name: 'السعادة', min: 100, max: 100 },
+    { i: 3, col: '#c9584c', name: 'التلوث', min: 100, max: 100 }
+  ];
+  const rowH = h / series.length;
+  for (let si = 0; si < series.length; si++) {
+    const sr = series[si];
+    const y0 = si * rowH;
+    g.fillStyle = 'rgba(20,40,55,.035)';
+    g.fillRect(0, y0, w, rowH - 3);
+    g.fillStyle = 'rgba(96,116,130,.85)';
+    g.font = 'bold 16px system-ui,sans-serif';
+    g.textAlign = 'right';
+    g.fillText(sr.name, w - 6, y0 + 16);
+    if (hist.length < 2) continue;
+    const vals = hist.map(q => q[sr.i] || 0);
+    const mx = sr.max || Math.max(10, ...vals);
+    const step = w / (hist.length - 1);
+    g.beginPath();
+    vals.forEach((v, i) => {
+      const x = i * step;
+      const yy = y0 + (rowH - 6) - Math.min(1, v / mx) * (rowH - 12);
+      i ? g.lineTo(x, yy) : g.moveTo(x, yy);
+    });
+    g.strokeStyle = sr.col;
+    g.lineWidth = 2.4;
+    g.stroke();
+    g.fillStyle = 'rgba(60,80,95,.75)';
+    g.font = 'bold 14px system-ui,sans-serif';
+    g.textAlign = 'left';
+    g.fillText(String(Math.round(vals[vals.length - 1])), 6, y0 + 16);
+  }
   if (hist.length < 2) {
-    g.fillStyle = 'rgba(96,116,130,.6)';
-    g.font = '600 22px system-ui,sans-serif';
+    g.fillStyle = 'rgba(96,116,130,.55)';
+    g.font = '600 20px system-ui,sans-serif';
     g.textAlign = 'center';
     g.fillText('لسه مفيش بيانات كفاية', w / 2, h / 2 + 8);
-    return;
   }
-  const maxPop = Math.max(10, ...hist.map(q => q[0]));
-  const maxInc = Math.max(10, ...hist.map(q => q[1]));
-  const step = w / (hist.length - 1);
-  g.lineWidth = 3;
-  g.beginPath();
-  hist.forEach((q, i) => { const x = i * step, y = h - (q[1] / maxInc) * (h - 16) - 5; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = '#e9a13b'; g.stroke();
-  g.beginPath();
-  hist.forEach((q, i) => { const x = i * step, y = h - (q[0] / maxPop) * (h - 16) - 5; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = '#2f9e6b'; g.stroke();
-  g.font = 'bold 20px system-ui,sans-serif';
-  g.textAlign = 'left';
-  g.fillStyle = '#2f9e6b'; g.fillText('السكان', 8, 24);
-  g.fillStyle = '#e9a13b'; g.fillText('الدخل', 108, 24);
 }
 function renderManage() {
   if (!$('taxVal')) return;
@@ -2420,6 +2928,27 @@ function renderManage() {
   $('statGrid').innerHTML = grid.map(r => '<div class="srow"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
   drawChart();
   $('achCount').textContent = (state.ach || []).length + '/' + ACH.length;
+  const slotBox = $('slotList');
+  if (slotBox) {
+    slotBox.innerHTML = [1, 2, 3].map(function (sn) {
+      const m = slotMeta(sn);
+      const cur = sn === slot;
+      const label = m ? (fmt(m.pop) + ' ساكن · ' + fmt(m.coins) + ' عملة · يوم ' + (m.day + 1)) : 'فاضي';
+      return '<div class="slotrow' + (cur ? ' cur' : '') + '">' +
+        '<b>مكان ' + sn + (cur ? ' (الحالي)' : '') + '</b>' +
+        '<span>' + label + '</span>' +
+        '<div class="slotbtns">' +
+        (cur ? '' : '<button class="mbtn tiny" data-slot="' + sn + '">افتح</button>') +
+        (m ? '<button class="mbtn tiny ghost" data-clear="' + sn + '">امسح</button>' : '') +
+        '</div></div>';
+    }).join('');
+    slotBox.querySelectorAll('[data-slot]').forEach(function (b) {
+      b.addEventListener('click', function () { switchSlot(+b.getAttribute('data-slot')); });
+    });
+    slotBox.querySelectorAll('[data-clear]').forEach(function (b) {
+      b.addEventListener('click', function () { clearSlot(+b.getAttribute('data-clear')); });
+    });
+  }
   $('achList').innerHTML = ACH.map(a =>
     '<div class="ach' + ((state.ach || []).indexOf(a.id) >= 0 ? ' on' : '') + '">' +
     '<b>' + a.name + '</b><span>' + a.desc + '</span></div>').join('');
@@ -2738,13 +3267,13 @@ function tick(dt) {
   if (histT > 4) {
     histT = 0;
     if (!state.hist) state.hist = [];
-    state.hist.push([Math.round(stats.pop), Math.round(stats.income)]);
-    if (state.hist.length > 40) state.hist.shift();
+    state.hist.push([Math.round(stats.pop), Math.round(stats.income), stats.happiness, Math.round(Math.min(1, stats.pollution || 0) * 100)]);
+    if (state.hist.length > 120) state.hist.shift();
   }
   pedT += dt;
   if (pedT > 1.2) { pedT = 0; syncPeds(); }
 }
-let frameGap = 34, misT = 0, gspeed = 1;
+let frameGap = 34, misT = 0, gspeed = 1, qT = 280;
 function loop(ts) {
   const raw = lastT ? Math.min(0.06, (ts - lastT) / 1000) : 0.016;
   lastT = ts;
@@ -2754,6 +3283,13 @@ function loop(ts) {
     tick(dt);
     updateVehicles(dt);
     updateSky(dt);
+    updateWeather(dt);
+    if (shake > 0) { shake = Math.max(0, shake - dt * 14); needsDraw = true; }
+    qT -= dt;
+    if (qT <= 0) {
+      qT = 260 + Math.random() * 160;
+      if (stats.pop > 70 && INC.list.length === 0) quake();
+    }
     updateIncidents(dt);
     updatePar(dt);
     misT += dt;
@@ -2897,6 +3433,7 @@ function rushHour() {
 function syncTraffic() {
   const density = Math.round(stats.pop / 65) + Math.round(roadCount() / 16) + (rushHour() ? 2 : 0);
   const want = Math.max(0, Math.min(9, density));
+  if (roadCount() >= 24 && (!BUS.veh || BUS.stops.length < 2)) planBusRoute();
   let guard = 0;
   while (VEH.cars.length < want && guard++ < 14) { if (!spawnCar()) break; }
   while (VEH.cars.length > want) VEH.cars.pop();
@@ -2916,6 +3453,61 @@ function syncFleet() {
     VEH.fleet.push(v);
   }
 }
+/* ---------- bus route ---------- */
+const BUS = { stops: [], veh: null };
+function busStopAt(x, y) { return BUS.stops.some(s => s.x === x && s.y === y); }
+function drawBusStop(x, y, p) {
+  if (!busStopAt(x, y)) return;
+  const a = L(-0.34, 0.34);
+  ctx.save();
+  ctx.strokeStyle = '#5c656f';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, a.y - 13); ctx.stroke();
+  ctx.fillStyle = '#2f6f8f';
+  rr(ctx, a.x - 4, a.y - 18, 8, 5.4, 1.2);
+  ctx.fill();
+  ctx.fillStyle = '#eaf2f6';
+  ctx.fillRect(a.x - 2.6, a.y - 16.4, 1.6, 1.6);
+  ctx.fillRect(a.x + 0.6, a.y - 16.4, 1.6, 1.6);
+  ctx.fillStyle = '#a9805a';
+  ctx.fillRect(a.x + 5, a.y - 2.4, 7, 2.2);
+  ctx.restore();
+}
+function planBusRoute() {
+  const cand = [];
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t || t.t !== 'road') continue;
+    const x = i % GRID, y = (i / GRID) | 0;
+    if (roadDegree(x, y) < 2) continue;
+    cand.push({ x, y });
+  }
+  const stops = [];
+  for (const c of cand) {
+    if (stops.length >= 4) break;
+    if (stops.every(s => Math.abs(s.x - c.x) + Math.abs(s.y - c.y) > 5)) stops.push(c);
+  }
+  if (stops.length < 2) { BUS.stops = []; return; }
+  BUS.stops = stops;
+  if (!BUS.veh) {
+    const v = newVeh('bus', stops[0].x, stops[0].y);
+    v.bus = true; v.stopIdx = 0; v.state = 'buswait'; v.wait = 2; v.hidden = false;
+    BUS.veh = v;
+    VEH.cars.push(v);
+  }
+}
+function busNext(v) {
+  if (BUS.stops.length < 2) return;
+  v.stopIdx = (v.stopIdx + 1) % BUS.stops.length;
+  const st = BUS.stops[v.stopIdx];
+  const path = bfsPath(Math.round(v.fx), Math.round(v.fy), st.x, st.y);
+  if (!path || !path.length) { v.state = 'buswait'; v.wait = 3; return; }
+  v.path = path;
+  const nx = v.path.shift();
+  aim(v, nx.x, nx.y);
+  v.state = 'busdrive';
+}
+
 /* ---------- pedestrians ---------- */
 function spawnPed() {
   const roads = [];
@@ -2999,6 +3591,9 @@ function arrive(v) {
     v.hidden = true;
     v.ox = 0; v.oy = 0; v.pox = 0; v.poy = 0;
     if (v.home) v.home.doorT = 0;
+  } else if (v.state === 'busdrive') {
+    if (v.path && v.path.length) { const n3 = v.path.shift(); aim(v, n3.x, n3.y); }
+    else { v.state = 'buswait'; v.wait = 3.4; v.path = null; }
   } else if (v.state === 'job') {
     if (v.path && v.path.length) {
       const n2 = v.path.shift();
@@ -3085,6 +3680,14 @@ function updateVehicles(dt) {
       v.hidden = true;
       continue;
     }
+    if (v.state === 'buswait') {
+      v.wait -= dt;
+      v.hidden = false;
+      v.gx = v.fx; v.gy = v.fy;
+      moving++;
+      if (v.wait <= 0) busNext(v);
+      continue;
+    }
     if (v.state === 'work') {
       v.workT -= dt;
       v.hidden = false;
@@ -3104,6 +3707,15 @@ function updateVehicles(dt) {
       if (lead < 0.34) sf = 0;
       else if (lead < 0.72) sf *= 0.32;
       else if (lead < 1.1) sf *= 0.66;
+      const tx0 = Math.round(v.tx), ty0 = Math.round(v.ty);
+      if (!K.em && isRoad(tx0, ty0) && roadDegree(tx0, ty0) >= 3 && v.p > 0.62) {
+        const st2 = lightState(tx0, ty0);
+        const axisX = Math.abs(v.tx - v.fx) >= Math.abs(v.ty - v.fy);
+        const mine = axisX ? st2.x : st2.y;
+        if (mine === 2 && v.p > 0.70) sf = 0;
+        else if (mine === 1 && v.p > 0.82) sf = Math.min(sf, 0.45);
+      }
+      if (WX.rain > 0.1) sf *= 1 - 0.22 * WX.rain;
       if (emNear && emNear !== v && !K.em) {
         const ddx = emNear.gx - v.gx, ddy = emNear.gy - v.gy;
         const dd = Math.hypot(ddx, ddy);
@@ -3294,15 +3906,19 @@ function boot() {
   if (!had) setTimeout(() => toast('أهلاً! ابدأ ببناء طريق عشان المدينة تشتغل', 'good'), 900);
   setSpeed(1);
   syncUndo();
+  const dc = $('dayChip');
+  if (dc) dc.textContent = DAY_NAMES[(state.day || 0) % 7] + ' · يوم ' + ((state.day || 0) + 1);
   let tut = '0';
   try { tut = localStorage.getItem('citybuilder.tut') || '0'; } catch (e) {}
   if (!had && tut !== '1') setTimeout(() => $('tut').classList.remove('hidden'), 1400);
 }
-window.__city = { state, get stats() { return stats; }, DEFS, setTool, place, recompute, draw, cam, paintIcon, buildGround, refreshHud, openInfo, openSheet, save, load, GRID,
+window.__city = { get state() { return state; }, get stats() { return stats; }, DEFS, setTool, place, recompute, draw, cam, paintIcon, buildGround, refreshHud, openInfo, openSheet, save, load, GRID,
   get dayT() { return dayT; }, set dayT(v) { dayT = v; }, get night() { return NIGHT; },
   INC, spawnIncident, updateIncidents, resolveIncident, failIncident, openGoals, renderGoals, seedMissions, updateSky,
   PED, syncPeds, updatePeds, setSpeed, get speed() { return gspeed; }, undoLast, openManage, renderManage, checkAch, ACH,
-  demand, landValue, shareShot, get lastPlace() { return lastPlace; } };
+  demand, landValue, shareShot, get lastPlace() { return lastPlace; },
+  WX, quake, BUS, get netView() { return netView; }, set netView(v) { netView = v; }, switchSlot, slotMeta,
+  get slot() { return slot; }, get day() { return state.day || 0; } };
 
 /* =====================================================================
    APP ICON (drawn with the same art, used to build icon-192/512.png)
