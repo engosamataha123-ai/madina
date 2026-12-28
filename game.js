@@ -131,6 +131,14 @@ const DEFS = {
             jobs: 14, unlock: 15, raw: 'crops', desc: 'بتطلّع محاصيل للأكل' },
   quarry: { name: 'محجر', cat: 'ind', cost: 1100, upkeep: 9, power: 8, water: 6, income: 40,
             jobs: 18, pollute: 3, unlock: 70, raw: 'stone', desc: 'بيطلّع حجر للبناء' },
+  pharmacy: { name: 'صيدلية', cat: 'com', cost: 420, upkeep: 3, power: 3, water: 2, income: 34,
+            radius: 2, happy: true, unlock: 25, desc: 'دوا وسعادة للسكان' },
+  postoffice: { name: 'مكتب بريد', cat: 'com', cost: 650, upkeep: 5, power: 4, water: 2, income: 44,
+            jobs: 10, unlock: 45, desc: 'دخل ثابت ووظايف' },
+  court: { name: 'محكمة', cat: 'svc', cost: 3200, upkeep: 30, power: 14, water: 7,
+            radius: 6, happy: true, unlock: 190, size: 2, desc: 'عدل وأمان — سعادة واسعة' },
+  tennis: { name: 'ملعب تنس', cat: 'fun', cost: 700, upkeep: 6, power: 4, water: 4,
+            radius: 3, happy: true, unlock: 60, desc: 'رياضة وسعادة' },
   furnshow: { name: 'معرض أثاث', cat: 'com', cost: 900, upkeep: 6, power: 5, water: 2, income: 52,
             jobs: 10, unlock: 65, shop: 1, desc: 'بيحوّل الخشب لأثاث' },
   waterpark: { name: 'ألعاب مائية', cat: 'fun', cost: 3200, upkeep: 30, power: 16, water: 12,
@@ -282,13 +290,22 @@ function doorSideFor(x, y, sz) {
 /* the road tile a garage opens onto */
 function doorRoad(x, y, sz, dir) {
   sz = sz || 1;
+  const isR = (a, b) => { const t = tileAt(a, b); return t && t.t === 'road'; };
   if (dir === 0) {
-    for (let i = 0; i < sz; i++) if ((tileAt(x + sz, y + i) || {}).t === 'road') return { x: x + sz, y: y + i };
-    return null;
+    for (let i = 0; i < sz; i++) if (isR(x + sz, y + i)) return { x: x + sz, y: y + i };
+  } else if (dir === 1) {
+    for (let i = 0; i < sz; i++) if (isR(x + i, y + sz)) return { x: x + i, y: y + sz };
+  } else if (dir === 2) {
+    for (let i = 0; i < sz; i++) if (isR(x - 1, y + i)) return { x: x - 1, y: y + i };
+  } else if (dir === 3) {
+    for (let i = 0; i < sz; i++) if (isR(x + i, y - 1)) return { x: x + i, y: y - 1 };
   }
-  if (dir === 1) {
-    for (let i = 0; i < sz; i++) if ((tileAt(x + i, y + sz) || {}).t === 'road') return { x: x + i, y: y + sz };
-    return null;
+  // any side (small buildings have no fixed door)
+  for (let i = 0; i < sz; i++) {
+    if (isR(x + sz, y + i)) return { x: x + sz, y: y + i };
+    if (isR(x - 1, y + i)) return { x: x - 1, y: y + i };
+    if (isR(x + i, y + sz)) return { x: x + i, y: y + sz };
+    if (isR(x + i, y - 1)) return { x: x + i, y: y - 1 };
   }
   return null;
 }
@@ -521,6 +538,8 @@ function recompute() {
   if (P.green) { polH += 3; polUp += 16; }
   if (P.tourism) { polInc += 0.12; polUp += 10; }
   if (P.night) { polInc += NIGHT > 0.4 ? 0.10 : 0.03; }
+  if (P.industry) { polH -= 3; polUp += 8; }
+  if (P.smoke) { polH += 4; polInc -= 0.02; }
   if (P.recycle || P.green) s.pollution = (s.pollution || 0) * (P.recycle ? 0.8 : 1) * (P.green ? 0.7 : 1);
   const base = hCnt ? hSum / hCnt : 82;
   const taxPen = Math.max(0, (state.tax || 0) - 10) * 1.2;
@@ -717,7 +736,8 @@ function place(x, y, type) {
   syncUndo();
   animUntil = performance.now() + 320;
   recompute(); refreshHud(); updateHint(); save();
-  if (type !== 'road' && !roadAround(x, y, sz)) toast('اتبنى، بس وصّله بطريق عشان يشتغل', 'bad');
+  if (DEFS[type].crew && !doorRoad(b.ax, b.ay, sz, b.dir)) toast('المحطة محتاجة طريق جنبها عشان العربية تطلع', 'bad');
+  else if (type !== 'road' && !roadAround(x, y, sz)) toast('اتبنى، بس وصّله بطريق عشان يشتغل', 'bad');
   else if (DEFS[type].crew && b.dir < 0) toast('لازم طريق قدام الجراج عشان العربية تطلع', 'bad');
   else if (type === 'res') toast('بيت جديد — السكان في الطريق', 'good');
   else if (DEFS[type].crew) toast(DEFS[type].name + ' جاهز — العربية هتطلع كمان شوية', 'good');
@@ -919,6 +939,14 @@ function drawRoad(ctx, conn, gx, gy) {
          'rgba(150,190,225,' + (0.16 * WX.rain).toFixed(3) + ')');
     poly(ctx, [L(-.5 + s, -.5 + s), L(0, 0), L(-.5 + s, .5 - s)],
          'rgba(230,245,255,' + (0.18 * WX.rain).toFixed(3) + ')');
+  }
+  if (WX.wet > 0.08) {
+    ctx.save();
+    ctx.globalAlpha = 0.16 * Math.min(1, WX.wet);
+    ctx.fillStyle = '#8fc4e0';
+    ctx.beginPath(); ctx.ellipse(-9, 3, 7.5, 3.4, 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(8, -5, 5.6, 2.6, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
   const n = ((conn & 1) ? 1 : 0) + ((conn & 2) ? 1 : 0) + ((conn & 4) ? 1 : 0) + ((conn & 8) ? 1 : 0);
   const sx = (conn & 1) && (conn & 2), sy = (conn & 4) && (conn & 8);
@@ -1950,7 +1978,8 @@ function produceTick(dt) {
   state.prodT -= dt;
   if (state.prodT > 0) return;
   const pr = producers();
-  state.prodT = (pr.raw + pr.shop > 0 ? 18 : 30) * prodWeather();
+  const polSpeed = (state.pol && state.pol.industry) ? 0.8 : 1;
+  state.prodT = (pr.raw + pr.shop > 0 ? 18 : 30) * prodWeather() * polSpeed;
   if (!pr.raw && !pr.shop) return;
   state.cyc = ((state.cyc | 0) + 1) % 2;
   // every producer building makes its own material
@@ -2462,6 +2491,68 @@ function drawFurnShow(ctx) {
   ctx.fillStyle = '#a5704a';
   rr(ctx, 4, -5, 7, 4, 1.4); ctx.fill();
 }
+function drawPharmacy(ctx) {
+  diamond(ctx, 0.01, '#bdb6a6');
+  const p = drawBox(ctx, -0.30, -0.26, 0.30, 0.24, 13, '#eef3f2');
+  poly(ctx, wallQuad(p.D, p.C, 0.10, 0.90, 2, 9), '#a9d8cd');
+  poly(ctx, wallQuad(p.B, p.C, 0.10, 0.90, 2, 9), '#96c9bd');
+  poly(ctx, wallQuad(p.D, p.C, 0.10, 0.90, 9, 10.4), '#3f9c78');
+  poly(ctx, wallQuad(p.B, p.C, 0.10, 0.90, 9, 10.4), '#358a69');
+  ctx.fillStyle = '#3f9c78';
+  rr(ctx, -6, -11, 12, 4, 1); ctx.fill();
+  rr(ctx, -2, -15, 4, 12, 1); ctx.fill();
+}
+function drawPostOffice(ctx) {
+  diamond(ctx, 0.01, '#b9b4a6');
+  const p = drawBox(ctx, -0.30, -0.26, 0.30, 0.24, 14, '#f2e7cd');
+  poly(ctx, wallQuad(p.D, p.C, 0.08, 0.92, 2, 10), '#cbb58a');
+  poly(ctx, wallQuad(p.B, p.C, 0.08, 0.92, 2, 10), '#b8a077');
+  gableRoof(ctx, p, 6, '#c4553f', '#a9452f', '#d06450');
+  ctx.fillStyle = '#2f5f9e';
+  rr(ctx, -8, -9, 6, 4, 0.8); ctx.fill();
+  ctx.fillStyle = '#f2f6fa';
+  ctx.fillRect(-6.4, -8.2, 2.8, 2.4);
+}
+function drawCourt(ctx) {
+  diamond(ctx, 0.01, '#b8b6ad');
+  const p = drawBox(ctx, -0.46, -0.42, 0.42, 0.34, 22, '#efe9da');
+  for (let i = 0; i < 4; i++) {
+    const u = 0.08 + i * 0.22;
+    poly(ctx, wallQuad(p.D, p.C, u, u + 0.10, 3, 19), '#dcd3bd');
+    poly(ctx, wallQuad(p.B, p.C, u, u + 0.10, 3, 19), '#cdc4ad');
+  }
+  poly(ctx, p.top, '#f6f1e4');
+  poly(ctx, [L(-0.46, 0.34), L(0.42, 0.34), L(0.42, 0.42), L(-0.46, 0.42)], '#e2dccb');
+  const c = L(0.5, 0.5);
+  ctx.fillStyle = '#d8d0b8';
+  for (let i = 0; i < 3; i++) {
+    const x0 = -26 + i * 18;
+    ctx.fillRect(x0, c.y - 30, 9, 30);
+    ctx.fillRect(x0 - 2, c.y - 33, 13, 4);
+  }
+  poly(ctx, [{ x: c.x - 34, y: c.y - 30 }, { x: c.x, y: c.y - 52 }, { x: c.x + 34, y: c.y - 30 }], '#e8e2d2');
+  poly(ctx, [{ x: c.x - 34, y: c.y - 30 }, { x: c.x, y: c.y - 52 }, { x: c.x, y: c.y - 30 }], '#d5cdb6');
+}
+function drawTennis(ctx) {
+  diamond(ctx, 0.01, '#7fb463');
+  poly(ctx, [L(-.40, -.34), L(.40, -.34), L(.40, .34), L(-.40, .34)], '#c98f6a');
+  poly(ctx, [L(-.34, -.28), L(.34, -.28), L(.34, .28), L(-.34, .28)], '#4f8f5f');
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const a1 = L(-.34, -.28), a2 = L(.34, -.28), a3 = L(.34, .28), a4 = L(-.34, .28);
+  ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.lineTo(a3.x, a3.y); ctx.lineTo(a4.x, a4.y); ctx.closePath();
+  const m1 = L(-.34, 0), m2 = L(.34, 0);
+  ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,244,246,.85)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  const n1 = L(-.06, -.28), n2 = L(-.06, .28), n3 = L(.06, -.28), n4 = L(.06, .28);
+  ctx.moveTo(n1.x, n1.y); ctx.lineTo(n2.x, n2.y);
+  ctx.moveTo(n3.x, n3.y); ctx.lineTo(n4.x, n4.y);
+  ctx.stroke();
+}
 function drawWarehouse(ctx) {
   diamond(ctx, 0.01, '#b4b0a6');
   const p = drawBox(ctx, -0.34, -0.30, 0.34, 0.24, 16, '#cfd2d6');
@@ -2679,6 +2770,10 @@ const ART = {
   farm: [drawFarm, drawFarm, drawFarm],
   quarry: [drawQuarry, drawQuarry, drawQuarry],
   furnshow: [drawFurnShow, drawFurnShow, drawFurnShow],
+  pharmacy: [drawPharmacy, drawPharmacy, drawPharmacy],
+  postoffice: [drawPostOffice, drawPostOffice, drawPostOffice],
+  court: [drawCourt, drawCourt, drawCourt],
+  tennis: [drawTennis, drawTennis, drawTennis],
   waterpark: [drawWaterpark, drawWaterpark, drawWaterpark],
   lamp: [drawLampPost, drawLampPost, drawLampPost],
   bench: [drawBench, drawBench, drawBench],
@@ -3579,6 +3674,10 @@ function drawBuildOverlay() {
     ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y);
   }
   ctx.stroke();
+  if (flashT > 0) {
+    ctx.fillStyle = 'rgba(226,240,255,' + (0.34 * flashV * Math.min(1, flashT * 6)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.restore();
   if (!hoverTile) return;
   const x = hoverTile.x, y = hoverTile.y;
@@ -3987,7 +4086,7 @@ function bindUI() {
   $('infoClose').addEventListener('click', closeInfo);
   $('goalBtn').addEventListener('click', () => { if (goalsOpen) closeGoals(); else openGoals(); });
   $('goalsClose').addEventListener('click', closeGoals);
-  $('speedBtn').addEventListener('click', () => setSpeed(gspeed === 1 ? 2 : gspeed === 2 ? 0 : 1));
+  $('speedBtn').addEventListener('click', () => setSpeed(gspeed === 1 ? 2 : gspeed === 2 ? 3 : gspeed === 3 ? 0 : 1));
   $('statBtn').addEventListener('click', () => { if (manageOpen) closeManage(); else openManage(); });
   $('undoBtn').addEventListener('click', undoLast);
   $('netBtn').addEventListener('click', () => {
@@ -4002,6 +4101,15 @@ function bindUI() {
   $('ordBtn').addEventListener('click', function () { if (ordersOpen) closeOrders(); else openOrders(); });
   $('ordersClose').addEventListener('click', closeOrders);
   $('landClose').addEventListener('click', closeLand);
+  if ($('incChip')) $('incChip').addEventListener('click', function () {
+    const live = INC.list.filter(function (i) { return !i.done; });
+    if (!live.length) return;
+    const i0 = live[0];
+    cam.x = (i0.x + i0.sz / 2 - (i0.y + i0.sz / 2)) * 32;
+    cam.y = (i0.x + i0.sz / 2 + i0.y + i0.sz / 2) * 16;
+    if (cam.z < 1.1) cam.z = 1.2;
+    beep(520, 0.06, 'sine', 0.03);
+  });
   $('landBtn').addEventListener('click', () => { if (landOpen) closeLand(); else openLand(); });
   $('taxRange').addEventListener('input', e => {
     state.tax = +e.target.value;
@@ -4112,13 +4220,17 @@ function quake() {
   beep(90, 0.5, 'sawtooth', 0.06);
 }
 
+let flashT = 0, flashV = 0;
 function updateWeather(dt) {
+  if (WX.rain > 0.55 && Math.random() < dt * 0.35) { flashT = 0.34; flashV = 0.5 + Math.random() * 0.5; }
+  if (flashT > 0) { flashT -= dt; }
   WX.t -= dt;
   if (WX.t <= 0) {
     if (WX.target > 0) { WX.target = 0; WX.t = 55 + Math.random() * 70; }
     else { WX.target = 1; WX.t = 26 + Math.random() * 16; toast('الدنيا هتمطر — خد بالك من الطرق', 'good'); }
   }
   WX.rain += (WX.target - WX.rain) * Math.min(1, dt * 0.35);
+  WX.wet = Math.max(WX.rain, (WX.wet || 0) - dt * 0.02);
   if (WX.rain < 0.004) WX.rain = 0;
 }
 function drawRain() {
@@ -4408,7 +4520,9 @@ const POLICIES = [
   { k: 'recycle', n: 'إعادة تدوير', d: 'تلوث أقل، صيانة +12' },
   { k: 'green', n: 'طاقة نظيفة', d: 'تلوث أقل وسعادة +3، صيانة +16' },
   { k: 'tourism', n: 'ترويج سياحي', d: 'دخل +12%، صيانة +10' },
-  { k: 'night', n: 'اقتصاد ليلي', d: 'دخل أعلى بالليل' }
+  { k: 'night', n: 'اقتصاد ليلي', d: 'دخل أعلى بالليل' },
+  { k: 'industry', n: 'دعم الصناعة', d: 'المصانع أسرع ٢٠٪، سعادة -3، صيانة +8' },
+  { k: 'smoke', n: 'منع التدخين', d: 'سعادة +4، دخل -2٪' }
 ];
 function renderCustom() {
   const nameIn = $('cityNameIn');
@@ -4464,9 +4578,11 @@ function renderOrders() {
     const wf = prodWeather();
     const wTxt = wf > 1.4 ? ' · مطر غزير: الإنتاج أبطأ ٤٥٪' : (wf > 1.1 ? ' · مطر: الإنتاج أبطأ ٢٢٪' : '');
     const tTxt = (state.tolls | 0) ? ' · رسوم الجسر: ' + fmt(state.tolls * 2) : '';
+    const cycle = (18 * prodWeather() * ((state.pol && state.pol.industry) ? 0.8 : 1));
+    const rate = pr.raw ? (' · ' + pr.raw + ' مادة كل ' + Math.round(cycle) + ' ث') : '';
     $('matNote').textContent = ((pr.raw || pr.shop)
       ? 'كل دورة بتطلع مواد من المصانع، والمحلات بتحوّل المواد لمنتجات.'
-      : 'ابنِ مصنع أو ورشة عشان تطلع مواد، ومحل عشان يحوّلها لمنتجات.') + wTxt + tTxt;
+      : 'ابنِ مصنع أو ورشة عشان تطلع مواد، ومحل عشان يحوّلها لمنتجات.') + rate + wTxt + tTxt;
   }
   const list = $('ordList');
   if (list) {
@@ -4514,6 +4630,23 @@ function refreshMatChip() {
   const el = $('curLine');
   if (!el) return;
   el.innerHTML = '<i class="kdot"></i>' + (state.keys | 0) + '<i class="tdot"></i>' + (state.plat | 0) + '<i class="gdot"></i>' + (state.gems | 0);
+  const ic = $('incChip');
+  if (ic) {
+    const live = INC.list.filter(function (i) { return !i.done; });
+    if (live.length) {
+      const i0 = live[0];
+      const left = Math.max(0, Math.ceil(i0.dur - i0.t));
+      const nm = i0.type === 'fire' ? 'حريقة' : (i0.type === 'police' ? 'بلاغ أمني' : 'حالة إسعاف');
+      ic.classList.remove('hidden');
+      ic.innerHTML = '<b>' + nm + '</b> · ' + (i0.veh ? 'العربية في السكة' : 'جاري التحريك') + ' · ' + left + ' ث' + (live.length > 1 ? ' (+' + (live.length - 1) + ')' : '');
+    } else ic.classList.add('hidden');
+  }
+  const wc = $('wxChip');
+  if (wc) {
+    const r = WX.rain || 0;
+    wc.textContent = r > 0.55 ? 'عاصفة' : (r > 0.12 ? 'مطر' : (NIGHT > 0.45 ? 'ليل صافي' : 'شمس'));
+    wc.className = 'dchip ' + (r > 0.12 ? 'wet' : '');
+  }
   const b = $('ordBadge');
   if (b) {
     let n = 0;
@@ -4643,6 +4776,10 @@ const ACH = [
   { id: 'out1', name: 'إطفائي', desc: 'اطفي أول حريقة', test: () => state.firesOut >= 1 },
   { id: 'inc5', name: 'طوارئ جاهزة', desc: 'تعامل مع 5 حوادث', test: () => state.incidents >= 5 },
   { id: 'built50', name: 'مدينة كبيرة', desc: 'ابني 50 مبنى', test: () => state.builtTotal >= 50 },
+  { id: 'mat50', name: 'مخزن مليان', desc: 'اجمع 50 مادة في المخزن', test: () => { let s2 = 0; for (const k of RAW_KEYS) s2 += matCount(k); return s2 >= 50; } },
+  { id: 'ord5', name: 'شحنات منتظمة', desc: 'سلّم 5 شحنات', test: () => (state.done | 0) >= 5 },
+  { id: 'land3', name: 'أرض جديدة', desc: 'افتح 3 قطع أرض', test: () => { const L = state.land | 0; return [1,2,4,8,16,32].filter(k => L & k).length >= 3; } },
+  { id: 'plat1', name: 'مفتاح بلاتيني', desc: 'اكسب أول مفتاح بلاتيني', test: () => (state.plat | 0) >= 1 },
   { id: 'happy90', name: 'مدينة سعيدة', desc: 'خلّي السعادة 90%', test: () => stats.happiness >= 90 && stats.pop >= 50 },
   { id: 'rich', name: 'خزينة مليانة', desc: 'اجمع 50,000 عملة', test: () => state.coins >= 50000 },
   { id: 'roads100', name: 'شبكة طرق', desc: 'ابني 100 مربع طريق', test: () => state.roadsBuilt >= 100 },
@@ -4723,6 +4860,9 @@ function spawnIncident() {
 function resolveIncident(inc) {
   if (inc.done) return;
   inc.done = true; inc.fade = 1;
+  const fast = Math.max(0, 1 - inc.t / inc.dur);
+  const tip = Math.round(inc.reward * 0.5 * fast);
+  inc.reward += tip;
   state.coins += inc.reward; state.earned += inc.reward;
   state.incidents = (state.incidents || 0) + 1;
   if (inc.type === 'fire') state.firesOut = (state.firesOut || 0) + 1;
@@ -4828,6 +4968,14 @@ function drawIncidents() {
         circle(ctx, fx, fy - r * 0.3, r * 0.5, '#fff2b8');
       }
       ctx.globalAlpha = a;
+    }
+    if (!inc.done && inc.veh && inc.veh.state === 'work') {
+      const pr2 = Math.min(1, Math.max(0, 1 - inc.veh.workT / (inc.type === 'fire' ? 5.5 : 4.2)));
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, -56, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#3ba76a';
+      ctx.beginPath(); ctx.arc(0, -56, 13, -Math.PI / 2, -Math.PI / 2 + pr2 * Math.PI * 2); ctx.stroke();
     }
     const by = -56 - Math.sin(time * 2.4 + inc.seed) * 2.5;
     ctx.fillStyle = 'rgba(255,255,255,.96)';
@@ -4963,13 +5111,14 @@ const VEH = { cars: [], fleet: [], moving: 0 };
 const PED = { list: [] };
 const LANE = 0.155;
 const CAR_COLORS = ['#eef1f4', '#dde2e7', '#c9584c', '#4f7fb8', '#8794a1', '#e3bd63', '#5b8f6e', '#b8c0c7', '#e9e2d0', '#5c6b7a'];
-const CAR_KINDS = ['car', 'car', 'car', 'taxi', 'van', 'truck', 'bus'];
+const CAR_KINDS = ['car', 'car', 'car', 'taxi', 'van', 'truck', 'bus', 'bike', 'bike'];
 const KIND = {
   car:       { len: 11.5, wid: 5.0, speed: 1.5 },
   taxi:      { len: 11.5, wid: 5.0, speed: 1.65, color: '#f0c24a' },
   van:       { len: 14.0, wid: 5.8, speed: 1.32, color: '#eef2f5', tall: 1 },
   truck:     { len: 17.5, wid: 6.2, speed: 1.12, color: '#dfe6ec', box: '#b9c6d1' },
   bus:       { len: 21.0, wid: 6.8, speed: 1.05, color: '#3f8f6f', bus: 1 },
+  bike:      { len: 7.6, wid: 2.6, speed: 0.86, color: '#4f6f8c', bike: 1 },
   fire:      { len: 14.0, wid: 6.0, speed: 2.7, color: '#d24a37', stripe: '#f6efe6', siren: '#ff4a3d', em: 1 },
   police:    { len: 13.0, wid: 5.6, speed: 2.7, color: '#f2f6fa', stripe: '#2f5f9e', siren: '#3d8bff', em: 1 },
   ambulance: { len: 14.0, wid: 6.0, speed: 2.7, color: '#f7fafc', stripe: '#d63c3c', siren: '#ff4a3d', em: 1 }
@@ -5088,7 +5237,7 @@ function syncTraffic() {
   const rush = rushHour();
   const late = NIGHT > 0.45;
   const density = Math.round(stats.pop / 65) + Math.round(roadCount() / 16) + (rush ? 4 : 0) - (late ? 2 : 0);
-  const want = Math.max(0, Math.min(rush ? 11 : 7, density));
+  const want = Math.max(late ? 3 : 0, Math.min(rush ? 11 : 7, density));
   if (roadCount() >= 24 && (!BUS.veh || BUS.stops.length < 2)) planBusRoute();
   const civ = VEH.cars.filter(v => !v.deliv);
   let guard = 0;
@@ -5694,6 +5843,22 @@ function vehPolice(ctx, L, W, base) {
   ctx.fillRect(-L * 0.92, -W * 0.99, L * 1.84, W * 0.30);
   ctx.fillRect(-L * 0.92, W * 0.99 - W * 0.30, L * 1.84, W * 0.30);
 }
+function vehBike(ctx, L, W, base) {
+  ctx.strokeStyle = '#3a444d';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.arc(-L * 0.34, 0, W * 0.44, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(L * 0.34, 0, W * 0.44, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = base;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.34, 0); ctx.lineTo(0, -W * 0.1); ctx.lineTo(L * 0.34, 0);
+  ctx.moveTo(0, -W * 0.1); ctx.lineTo(-L * 0.1, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#3f4a5c';
+  rr(ctx, -L * 0.10, -W * 0.36, L * 0.2, W * 0.7, 0.7); ctx.fill();
+  ctx.fillStyle = '#e8c19a';
+  circle(ctx, -L * 0.02, -W * 0.06, W * 0.20, '#e8c19a');
+}
 function drawVehicle(ctx, v) {
   if (v.kind === '__ped') return drawPed(ctx, v);
   const K = KIND[v.kind] || KIND.car;
@@ -5720,6 +5885,28 @@ function drawVehicle(ctx, v) {
   ctx.translate(wx, wy);
   ctx.fillStyle = 'rgba(18,38,26,.22)';
   ctx.beginPath(); ctx.ellipse(1.6, 2.2, L * 0.98, W * 1.02, 0, 0, Math.PI * 2); ctx.fill();
+  if (NIGHT > 0.25 && v.kind !== 'bike') {
+    ctx.save();
+    ctx.rotate(ang);
+    const gg = ctx.createLinearGradient(K.len * 0.5, 0, K.len * 1.5, 0);
+    gg.addColorStop(0, 'rgba(255,238,190,' + (0.22 * NIGHT).toFixed(3) + ')');
+    gg.addColorStop(1, 'rgba(255,238,190,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.moveTo(K.len * 0.42, -K.wid * 0.34);
+    ctx.lineTo(K.len * 1.6, -K.wid * 0.95);
+    ctx.lineTo(K.len * 1.6, K.wid * 0.95);
+    ctx.lineTo(K.len * 0.42, K.wid * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,246,206,' + (0.85 * NIGHT).toFixed(2) + ')';
+    rr(ctx, K.len * 0.40, -K.wid * 0.42, 1.6, K.wid * 0.22, 0.6); ctx.fill();
+    rr(ctx, K.len * 0.40, K.wid * 0.20, 1.6, K.wid * 0.22, 0.6); ctx.fill();
+    ctx.fillStyle = 'rgba(226,86,64,' + (0.8 * NIGHT).toFixed(2) + ')';
+    rr(ctx, -K.len * 0.50, -K.wid * 0.34, 1.4, K.wid * 0.2, 0.5); ctx.fill();
+    rr(ctx, -K.len * 0.50, K.wid * 0.14, 1.4, K.wid * 0.2, 0.5); ctx.fill();
+    ctx.restore();
+  }
   if (K.siren) {
     const on = blink(time, v.phase);
     ctx.globalAlpha = 0.08 + on * 0.12;
@@ -5736,6 +5923,7 @@ function drawVehicle(ctx, v) {
   else if (v.kind === 'fire') vehFire(ctx, L, W, base);
   else if (v.kind === 'ambulance') vehAmbulance(ctx, L, W, base);
   else if (v.kind === 'police') vehPolice(ctx, L, W, base);
+  else if (v.kind === 'bike') vehBike(ctx, L, W, base);
   else vehSedan(ctx, L, W, base);
   if (v.kind === 'taxi') {
     ctx.fillStyle = '#2f3540';

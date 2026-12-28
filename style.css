@@ -485,3 +485,11 @@ button{font-family:inherit;cursor:pointer}
 .landcard .lb{border:0;border-radius:11px;padding:8px 11px;font:800 12px system-ui,-apple-system,sans-serif;
   background:#2f9e6b;color:#fff;white-space:nowrap}
 .landcard .lb:disabled{background:#dfe6ea;color:#93a1a9}
+
+.dchip.wet{background:#e3eef5;color:#3f6f8c}
+.incchip{position:fixed;top:196px;left:50%;transform:translateX(-50%);z-index:7;
+  background:rgba(206,58,48,.94);color:#fff;font:800 12px system-ui,-apple-system,sans-serif;
+  padding:8px 14px;border-radius:14px;box-shadow:0 6px 18px rgba(160,30,24,.3);
+  display:flex;align-items:center;gap:7px;white-space:nowrap}
+.incchip.hidden{display:none}
+.incchip b{font-size:13px}
