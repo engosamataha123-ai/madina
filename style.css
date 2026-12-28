@@ -408,3 +408,22 @@ button{font-family:inherit;cursor:pointer}
 .slotrow span{flex:1;color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .slotbtns{display:flex;gap:6px}
 .mbtn.tiny{height:30px;padding:0 12px;border-radius:10px;font-size:11.5px;flex:0 0 auto}
+
+/* ---- customization + policies ---- */
+.m-in{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #d8dee2;
+  background:#fff;font-family:inherit;font-size:14px;color:#22313a;margin-top:6px}
+.swrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.sw{width:34px;height:34px;border-radius:11px;border:3px solid rgba(0,0,0,.08);padding:0;cursor:pointer;
+  box-shadow:inset 0 -6px 0 rgba(0,0,0,.10)}
+.sw.on{outline:3px solid #2f9e6b;outline-offset:1px}
+.pollist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.polrow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+  padding:11px 12px;border-radius:14px;border:1px solid #dde3e7;background:#fff;font-family:inherit;
+  text-align:right;cursor:pointer}
+.polrow span{display:flex;flex-direction:column;gap:2px}
+.polrow b{font-size:13px;color:#22313a}
+.polrow i{font-style:normal;font-size:11px;color:#7d8b93}
+.polrow em{font-style:normal;font-size:11px;font-weight:700;color:#8a949a;background:#eef2f4;
+  padding:4px 9px;border-radius:9px}
+.polrow.on{border-color:#2f9e6b;background:#f1faf5}
+.polrow.on em{color:#1f7a52;background:#d9f2e5}

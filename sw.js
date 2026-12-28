@@ -1,4 +1,4 @@
-const CACHE = 'bani-almadina-v7';
+const CACHE = 'bani-almadina-v8';
 const ASSETS = ['./', 'index.html', 'style.css', 'game.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
