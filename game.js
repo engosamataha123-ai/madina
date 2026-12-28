@@ -171,7 +171,7 @@ function newState() {
     tax: 8, debt: 0, ach: [], firesOut: 0, incidents: 0, hist: [], day: 0,
     ground: {}, cityName: '', pal: 0, roadCol: 0, paveCol: 0, flagCol: 0, pol: {},
     inv: { steel: 0, wood: 0, plastic: 0, food: 0, clothes: 0, furniture: 0 },
-    keys: 0, gems: 0, plat: 0, done: 0, orders: [], prodT: 20
+    keys: 0, gems: 0, plat: 0, done: 0, orders: [], prodT: 20, land: 0
   };
 }
 let state = newState();
@@ -309,7 +309,7 @@ function save() {
       gnd: state.ground, cname: state.cityName || '', pal: state.pal | 0,
       rd: state.roadCol | 0, pv: state.paveCol | 0, fc: state.flagCol | 0, pol: state.pol || {},
       inv: state.inv, keys: state.keys | 0, gems: state.gems | 0,
-      plat: state.plat | 0, done: state.done | 0,
+      plat: state.plat | 0, done: state.done | 0, land: state.land | 0,
       ord: (state.orders || []).map(o => [o.need, o.coins, o.keys, o.gems]),
       t: Date.now()
     }));
@@ -359,6 +359,7 @@ function load(sl) {
     state.keys = d.keys | 0;
     state.gems = d.gems | 0;
     state.plat = d.plat | 0;
+    state.land = (typeof d.land === 'number') ? (d.land | 0) : 15;
     state.done = d.done | 0;
     if (Array.isArray(d.ord) && d.ord.length) {
       state.orders = d.ord.filter(o => Array.isArray(o) && o[0]).map(o => ({ need: o[0], coins: o[1] | 0, keys: o[2] | 0, gems: o[3] | 0 }));
@@ -455,7 +456,7 @@ function recompute() {
     if (!isAnchor(t, x, y)) continue;
     const d = DEFS[t.t];
     if (d.kind === 'road') { s.upkeep += d.upkeep || 0; continue; }
-    if (underBuild(t)) { s.building = (s.building || 0) + 1; continue; }
+    if (underBuild(t) && !t.upLv) { s.building = (s.building || 0) + 1; continue; }
     if (d.radius) stampCov(d.happy ? park : safe, x, y, d.radius);
     if (d.pollute) { stampCov(poll, x + sizeOf(t) - 1, y + sizeOf(t) - 1, d.pollute); s.pollution = (s.pollution || 0) + 0.25; }
     if (d.supplyPower) s.powerSupply += d.supplyPower;
@@ -474,7 +475,7 @@ function recompute() {
     if (!isAnchor(t, x, y)) continue;
     const d = DEFS[t.t];
     if (!d.levels) continue;
-    if (underBuild(t)) continue;
+    if (underBuild(t) && !t.upLv) continue;
     s.built++;
     if (!roadAround(x, y, sizeOf(t))) { s.unconnected++; continue; }
     const lv = lvOf(t);
@@ -510,7 +511,10 @@ function recompute() {
   if (P.recycle || P.green) s.pollution = (s.pollution || 0) * (P.recycle ? 0.8 : 1) * (P.green ? 0.7 : 1);
   const base = hCnt ? hSum / hCnt : 82;
   const taxPen = Math.max(0, (state.tax || 0) - 10) * 1.2;
-  s.happiness = Math.max(0, Math.min(100, Math.round(base * (0.62 + 0.38 * util) - taxPen + polH)));
+  let landH = 0;
+  if (state.land & 16) landH += 4;
+  if (state.land & 32) landH += 3;
+  s.happiness = Math.max(0, Math.min(100, Math.round(base * (0.62 + 0.38 * util) - taxPen + polH + landH)));
   s.pop = Math.round(s.popCap * util);
   let tax = 0;
   for (let i = 0; i < n; i++) { const t = state.tiles[i]; if (t && t.t === 'gov' && isAnchor(t, i % GRID, Math.floor(i / GRID))) tax += DEFS.gov.taxBonus; }
@@ -592,9 +596,70 @@ function defAny(t) {
 function buildCost(t) { const d = defAny(t) || { cost: 0 }; return d.levels ? d.levels[0].cost : d.cost; }
 function isLocked(t) { const d = defAny(t); return !!(d && d.unlock && stats.pop < d.unlock); }
 
+const PLOTS = [
+  { k: 1,  n: 'أرض شمال',   price: 6000,  strip: 'n', desc: 'شريط ٢٠ بلاطة فوق' },
+  { k: 2,  n: 'أرض شرق',    price: 9000,  strip: 'e', desc: 'شريط ٣٢ بلاطة يمين' },
+  { k: 4,  n: 'أرض جنوب',   price: 14000, strip: 's', desc: 'شريط ٢٠ بلاطة تحت' },
+  { k: 8,  n: 'أرض غرب',    price: 20000, strip: 'w', desc: 'شريط ٣٢ بلاطة شمال' },
+  { k: 16, n: 'الشاطئ',     price: 30000, strip: 'beach', need: 4, desc: 'رمل وماية ونخل على الأرض الجنوبية' },
+  { k: 32, n: 'الجبال',     price: 45000, strip: 'mtn',   need: 1, desc: 'صخر وتلال وصنوبر على الأرض الشمالية' }
+];
+function lockedAt(x, y) {
+  if (x < 0 || y < 0 || x >= GRID || y >= GRID) return true;
+  const L = state.land | 0;
+  if (y < 2 && !(L & 1)) return true;
+  if (x >= GRID - 2 && !(L & 2)) return true;
+  if (y >= GRID - 2 && !(L & 4)) return true;
+  if (x < 2 && !(L & 8)) return true;
+  return false;
+}
+function plotOf(k) { for (const p of PLOTS) if (p.k === k) return p; return null; }
+function buyPlot(k) {
+  const p = plotOf(k);
+  if (!p) return false;
+  if (state.land & k) { toast('الأرض دي مفتوحة خلاص', 'bad'); return false; }
+  if (p.need && !(state.land & p.need)) { toast('لازم تفتح ' + plotOf(p.need).n + ' الأول', 'bad'); return false; }
+  if (state.coins < p.price) { toast('محتاج ' + fmt(p.price) + ' عملة', 'bad'); return false; }
+  state.coins -= p.price;
+  state.land = (state.land | 0) | k;
+  if (p.strip === 'beach') paintStrip('s', 'g_sand', 'tree_palm', 'g_water');
+  else if (p.strip === 'mtn') paintStrip('n', 'g_rock', 'tree_pine', 'g_rock');
+  gDirty = true; dirty = true;
+  recompute(); refreshHud(); save();
+  if (landOpen) renderLand();
+  toast('اتفتحت: ' + p.n, 'good');
+  beep(700, 0.12, 'triangle', 0.05);
+  return true;
+}
+function stripCells(side) {
+  const out = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    if (side === 'n' && y < 2) out.push([x, y]);
+    else if (side === 's' && y >= GRID - 2) out.push([x, y]);
+    else if (side === 'e' && x >= GRID - 2) out.push([x, y]);
+    else if (side === 'w' && x < 2) out.push([x, y]);
+  }
+  return out;
+}
+function paintStrip(side, ground, deco, accent) {
+  const cells = stripCells(side);
+  for (let i = 0; i < cells.length; i++) {
+    const [x, y] = cells[i];
+    const i2 = y * GRID + x;
+    if (state.tiles[i2]) continue;
+    const edge = (side === 's' ? y === GRID - 1 : side === 'n' ? y === 0 : side === 'e' ? x === GRID - 1 : x === 0);
+    if (accent && edge) { state.ground[i2] = accent; continue; }
+    state.ground[i2] = ground;
+    if (deco && i % 3 === 1) {
+      state.tiles[i2] = { t: deco, lv: 0, v: (x * 7 + y * 13) % 4, s: 1, ax: x, ay: y, dir: -1 };
+    }
+  }
+}
+
 function canPlace(x, y, type) {
   const sz = (DEFS[type] && DEFS[type].size) || 1;
   if (!inBounds(x, y) || x + sz > GRID || y + sz > GRID) return 'بره الخريطة';
+  for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (lockedAt(x + i, y + j)) return 'الأرض دي لسه مقفولة — افتحها من «توسّع»';
   for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) if (state.tiles[idx(x + i, y + j)]) return 'المكان ده مشغول';
   if (state.coins < buildCost(type)) return 'فلوسك مش كفاية';
   return null;
@@ -606,6 +671,7 @@ function builds(t) {
   if (!d || t === 'road' || GROUND[t] || d.cat === 'decor') return 0;
   return 1;
 }
+function upMs(lv) { return lv <= 0 ? 90000 : 180000; }
 function buildMs(t, sz) {
   if (!builds(t)) return 0;
   const d = DEFS[t];
@@ -673,12 +739,15 @@ function upgrade(x, y) {
     takeMats(next.mat);
   }
   state.coins -= next.cost;
-  t.lv = lv + 1;
-  t.pop = performance.now();
-  burst(t.ax + sizeOf(t) / 2, t.ay + sizeOf(t) / 2, 16, '#ffe2a8');
+  const ums = upMs(lv);
+  t.upLv = lv + 1;
+  t.bld = Date.now() + ums;
+  t.bd = ums;
+  burst(t.ax + sizeOf(t) / 2, t.ay + sizeOf(t) / 2, 10, '#ffe2a8');
   animUntil = performance.now() + 320;
   recompute(); refreshHud(); updateHint(); save();
-  toast('اترقّى لـ' + next.name, 'good');
+  toast('الترقية بدأت لـ' + next.name + ' — ' + Math.round(ums / 60000 * 10) / 10 + ' دقيقة', 'good');
+  beep(520, 0.1, 'sine', 0.04);
   openInfo(x, y);
 }
 
@@ -1931,6 +2000,7 @@ let gDirty = false;
 function paintGround(x, y, gid) {
   const g = GROUND[gid];
   if (!g || !inBounds(x, y)) return false;
+  if (lockedAt(x, y)) { toast('الأرض دي لسه مقفولة — افتحها من «توسّع»', 'bad'); return false; }
   const i = idx(x, y);
   if (state.ground[i] === gid) return false;
   if (state.coins < g.cost) { toast('فلوسك مش كفاية', 'bad'); return false; }
@@ -2579,13 +2649,31 @@ function buildGround() {
   for (let y = -pad; y < GRID + pad; y++) {
     for (let x = -pad; x < GRID + pad; x++) {
       const buildable = x >= 0 && y >= 0 && x < GRID && y < GRID;
+      const locked = buildable && lockedAt(x, y);
       const hv = hash2(x + 40, y + 40);
       let base = buildable ? '#a2d07a' : '#8fbe6b';
       let gid = null;
       if (buildable && state.ground) gid = state.ground[y * GRID + x];
       if (gid && GROUND[gid]) base = GROUND[gid].col;
-      const col = shade(base, (hv - 0.5) * 0.055);
+      let col = shade(base, (hv - 0.5) * 0.055);
+      if (locked) col = shade('#8d9c74', (hv - 0.5) * 0.05);
       poly(g, [W2(x, y), W2(x + 1, y), W2(x + 1, y + 1), W2(x, y + 1)], col);
+      if (locked) {
+        const q0 = W2(x, y), q1 = W2(x + 1, y), q2 = W2(x + 1, y + 1), q3 = W2(x, y + 1);
+        g.save();
+        g.beginPath();
+        g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.lineTo(q2.x, q2.y); g.lineTo(q3.x, q3.y);
+        g.closePath(); g.clip();
+        g.strokeStyle = 'rgba(70,84,58,.20)';
+        g.lineWidth = 1.6;
+        for (let k2 = -2; k2 < 4; k2++) {
+          g.beginPath();
+          g.moveTo(q0.x + k2 * 18, q0.y + 40);
+          g.lineTo(q0.x + k2 * 18 + 40, q0.y - 4);
+          g.stroke();
+        }
+        g.restore();
+      }
       if (gid === 'g_water') {
         g.globalAlpha = 0.5;
         poly(g, [W2(x + .18, y + .18), W2(x + .82, y + .18), W2(x + .82, y + .82), W2(x + .18, y + .82)], '#a5dcf2');
@@ -2792,6 +2880,31 @@ function drawSkyline() {
   const sk = skyAt(dayT);
   const base = NIGHT > 0.3 ? mixCol(sk.mid, '#0a1226', 0.5) : mixCol(sk.mid, '#7f93ab', 0.42);
   ctx.save();
+  if (state.land & 32) {
+    const pk = [[-560, 96], [-350, 136], [-140, 104], [80, 150], [310, 112], [540, 88]];
+    ctx.globalAlpha = 0.62 + NIGHT * 0.18;
+    ctx.fillStyle = NIGHT > 0.3 ? '#38476a' : '#a3b3c4';
+    for (let i = 0; i < pk.length; i++) {
+      const px = pk[i][0], ph = pk[i][1];
+      ctx.beginPath();
+      ctx.moveTo(px - 150, -2);
+      ctx.lineTo(px, -2 - ph);
+      ctx.lineTo(px + 150, -2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = NIGHT > 0.3 ? 'rgba(206,218,240,.30)' : 'rgba(255,255,255,.82)';
+    for (let i = 0; i < pk.length; i++) {
+      const px = pk[i][0], ph = pk[i][1];
+      ctx.beginPath();
+      ctx.moveTo(px - 45, -2 - ph * 0.70);
+      ctx.lineTo(px, -2 - ph);
+      ctx.lineTo(px + 45, -2 - ph * 0.70);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.globalAlpha = 0.5 + NIGHT * 0.25;
   for (const b of SKYLINE) {
     ctx.fillStyle = base;
@@ -3155,9 +3268,13 @@ function draw() {
     const bAge = (it.t.t !== 'road' && it.t.born) ? (performance.now() - it.t.born) / 2400 : 9;
     if (cLeft > 0) {
       const prog = it.t.bd ? Math.min(1, Math.max(0, 1 - cLeft / it.t.bd)) : 0;
-      ctx.globalAlpha = 0.22 + 0.55 * prog;
-      drawTileArt(ctx, it.t, { conn: 0, door: it.t.door || 0, gx: it.x, gy: it.y });
-      ctx.globalAlpha = 1;
+      if (it.t.upLv) {
+        drawTileArt(ctx, it.t, { conn: 0, door: it.t.door || 0, gx: it.x, gy: it.y });
+      } else {
+        ctx.globalAlpha = 0.22 + 0.55 * prog;
+        drawTileArt(ctx, it.t, { conn: 0, door: it.t.door || 0, gx: it.x, gy: it.y });
+        ctx.globalAlpha = 1;
+      }
       drawScaffold(ctx, it.sz, prog);
       drawCrane(ctx, it.sz, prog, it.x, it.y);
     } else if (bAge < 1) {
@@ -3485,6 +3602,12 @@ function openInfo(x, y) {
     upBtn.classList.remove('hidden');
     upBtn.disabled = state.coins < rc;
     upBtn.textContent = 'إصلاح · ' + fmt(rc);
+  } else if (d.levels && t.upLv) {
+    const lf = Math.max(0, Math.ceil(buildLeft(t) / 1000));
+    const mm2 = Math.floor(lf / 60), ss2 = lf % 60;
+    upBtn.classList.remove('hidden');
+    upBtn.textContent = 'الترقية شغالة — باقي ' + mm2 + ':' + (ss2 < 10 ? '0' + ss2 : ss2);
+    upBtn.disabled = true;
   } else if (d.levels && lvl < 2) {
     const nx = d.levels[lvl + 1];
     upBtn.classList.remove('hidden');
@@ -3660,6 +3783,8 @@ function bindUI() {
   $('manageClose').addEventListener('click', closeManage);
   $('ordBtn').addEventListener('click', function () { if (ordersOpen) closeOrders(); else openOrders(); });
   $('ordersClose').addEventListener('click', closeOrders);
+  $('landClose').addEventListener('click', closeLand);
+  $('landBtn').addEventListener('click', () => { if (landOpen) closeLand(); else openLand(); });
   $('taxRange').addEventListener('input', e => {
     state.tax = +e.target.value;
     recompute(); refreshHud(); renderManage(); save();
@@ -4176,6 +4301,44 @@ function refreshMatChip() {
     b.style.display = n ? '' : 'none';
   }
 }
+let landOpen = false;
+function openLand() {
+  landOpen = true;
+  renderLand();
+  $('land').classList.remove('hidden');
+  $('dock').classList.add('up');
+}
+function closeLand() {
+  landOpen = false;
+  $('land').classList.add('hidden');
+  if (!tool && !manageOpen && !goalsOpen && !ordersOpen) $('dock').classList.remove('up');
+}
+function renderLand() {
+  const wrap = $('landList');
+  if (!wrap) return;
+  let open2 = 0;
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (!lockedAt(x, y)) open2++;
+  const pct = Math.round(open2 / (GRID * GRID) * 100);
+  const pe = $('landPct');
+  if (pe) pe.textContent = pct + '%';
+  let html = '';
+  for (const pl of PLOTS) {
+    const own = !!((state.land | 0) & pl.k);
+    const blocked = pl.need && !((state.land | 0) & pl.need);
+    const can = !own && !blocked && state.coins >= pl.price;
+    html += '<div class="landcard ' + (own ? 'own' : (blocked ? 'lock' : '')) + '">' +
+      '<span class="li">' + (own ? '✓' : '🔒') + '</span>' +
+      '<span class="lt"><b>' + pl.n + '</b><span>' + (own ? 'مفتوحة — ابني فيها' : (blocked ? 'لازم ' + plotOf(pl.need).n + ' الأول' : fmt(pl.price) + ' عملة · ' + pl.desc)) + '</span></span>' +
+      (own ? '<button class="lb" disabled>مفتوحة</button>'
+           : '<button class="lb" data-plot="' + pl.k + '"' + (can ? '' : ' disabled') + '>' + (blocked ? 'مقفولة' : 'افتح') + '</button>') +
+      '</div>';
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('[data-plot]').forEach(b => {
+    b.addEventListener('click', () => { buyPlot(+b.getAttribute('data-plot')); });
+  });
+}
+
 function openOrders() {
   ordersOpen = true;
   seedOrders();
@@ -4489,8 +4652,11 @@ function checkBuilds() {
     const t = tileAt(x, y);
     if (!t || !t.bld || t.bld > now) continue;
     if (!isAnchor(t, x, y)) continue;
-    t.bld = 0; t.bd = 0; t.pop = performance.now();
-    done++; lastName = DEFS[t.t] ? DEFS[t.t].name : '';
+    const wasUp = t.upLv;
+    t.bld = 0; t.bd = 0;
+    if (wasUp) { t.lv = wasUp; t.upLv = 0; }
+    t.pop = performance.now();
+    done++; lastName = (wasUp && DEFS[t.t] && DEFS[t.t].levels[wasUp]) ? DEFS[t.t].levels[wasUp].name : (DEFS[t.t] ? DEFS[t.t].name : '');
     burst(x + sizeOf(t) / 2, y + sizeOf(t) / 2, 16, '#e2cfa6');
   }
   if (done) {
@@ -5395,6 +5561,8 @@ window.__city = { get state() { return state; }, get stats() { return stats; }, 
   get dayT() { return dayT; }, set dayT(v) { dayT = v; }, get night() { return NIGHT; },
   cityLevel: cityLevel, refreshEdge: refreshEdge, drawBubbles: drawBubbles,
   buildMs: buildMs, buildLeft: buildLeft, checkBuilds: checkBuilds, underBuild: underBuild,
+  PLOTS: PLOTS, buyPlot: buyPlot, lockedAt: lockedAt, stripCells: stripCells, upMs: upMs,
+  openLand: openLand, closeLand: closeLand, renderLand: renderLand,
   INC, spawnIncident, updateIncidents, resolveIncident, failIncident, openGoals, renderGoals, seedMissions, updateSky,
   PED, syncPeds, updatePeds, setSpeed, get speed() { return gspeed; }, undoLast, openManage, renderManage, checkAch, ACH,
   demand, landValue, shareShot, get lastPlace() { return lastPlace; },

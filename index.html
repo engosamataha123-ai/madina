@@ -94,6 +94,9 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 12 4l8.5 4.5v7L12 20l-8.5-4.5z"/><path d="M3.5 8.5 12 13l8.5-4.5M12 13v7"/></svg>
     <i class="badge" id="ordBadge">0</i>
   </button>
+  <button id="landBtn" class="big ghost" aria-label="توسّع المدينة">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
+  </button>
   <button id="goalBtn" class="big ghost" aria-label="المهام">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5h9M9.5 12h9M9.5 18.5h9"/><path d="M4.4 5.2l1.1 1.2 2-2.4"/><path d="M4.4 11.7l1.1 1.2 2-2.4"/><circle cx="5.6" cy="18.5" r="1.5"/></svg>
     <i class="badge" id="goalBadge">3</i>
@@ -135,6 +138,22 @@
   <div class="info-actions">
     <button id="upgradeBtn" class="act up">ترقية</button>
     <button id="demolishBtn" class="act del">هدم</button>
+  </div>
+</section>
+
+<section id="land" class="hidden">
+  <div class="m-head">
+    <h3>توسّع المدينة</h3>
+    <button id="landClose" class="icon-btn" aria-label="قفل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="m-body">
+    <div class="m-sec">
+      <div class="m-row"><span>مساحة المدينة</span><b id="landPct">—</b></div>
+      <div class="m-note">الأرض المقفولة فيها خطوط. افتحها بالتدريج — كل أرض بتفتح مساحة تبني فيها.</div>
+      <div id="landList" class="ordlist"></div>
+    </div>
   </div>
 </section>
 
