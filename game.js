@@ -68,7 +68,7 @@ const DEFS = {
             income: 150, radius: 6, happy: true, unlock: 150, size: 2, landmark: 1,
             desc: 'علامة المدينة — سعادة ودخل للسكان' },
   factory: { name: 'مصنع كبير', cat: 'ind', cost: 2600, upkeep: 30, jobs: 90, power: 34,
-            water: 16, income: 210, unlock: 90, size: 2, pollute: 4, raw: 2,
+            water: 16, income: 210, unlock: 90, size: 2, pollute: 4, raw: 'steel',
             desc: 'صناعة كبيرة — وظايف ودخل عالي' },
   power:  { name: 'محطة كهرباء', cat: 'svc', cost: 900, supplyPower: 70, upkeep: 10,
             desc: 'بتوفّر 70 وحدة كهرباء' },
@@ -120,7 +120,19 @@ const DEFS = {
   parking: { name: 'موقف عربيات', cat: 'com', cost: 300, upkeep: 2, income: 12, unlock: 30,
             desc: 'دخل بسيط بدون خدمات' },
   warehouse: { name: 'مخزن', cat: 'ind', cost: 700, upkeep: 6, power: 6, water: 2, income: 30,
-            jobs: 18, pollute: 1, unlock: 60, raw: 1, desc: 'وظايف ودخل وتلوث بسيط' },
+            jobs: 18, pollute: 1, unlock: 60, raw: 'plastic', desc: 'بيطلّع بلاستيك كل دورة' },
+  sawmill: { name: 'منشرة خشب', cat: 'ind', cost: 900, upkeep: 8, power: 10, water: 4, income: 34,
+            jobs: 20, pollute: 2, unlock: 30, raw: 'wood', desc: 'بتطلّع خشب من الشجر' },
+  steelmill: { name: 'مصنع حديد', cat: 'ind', cost: 1600, upkeep: 14, power: 18, water: 9, income: 62,
+            jobs: 30, pollute: 4, unlock: 80, raw: 'steel', desc: 'بيطلّع حديد للترقيات والشحنات' },
+  plasticplant: { name: 'مصنع بلاستيك', cat: 'ind', cost: 1200, upkeep: 10, power: 14, water: 10, income: 48,
+            jobs: 24, pollute: 3, unlock: 55, raw: 'plastic', desc: 'بيطلّع بلاستيك' },
+  farm: { name: 'مزرعة', cat: 'ind', cost: 650, upkeep: 5, power: 3, water: 12, income: 28,
+            jobs: 14, unlock: 15, raw: 'crops', desc: 'بتطلّع محاصيل للأكل' },
+  quarry: { name: 'محجر', cat: 'ind', cost: 1100, upkeep: 9, power: 8, water: 6, income: 40,
+            jobs: 18, pollute: 3, unlock: 70, raw: 'stone', desc: 'بيطلّع حجر للبناء' },
+  furnshow: { name: 'معرض أثاث', cat: 'com', cost: 900, upkeep: 6, power: 5, water: 2, income: 52,
+            jobs: 10, unlock: 65, shop: 1, desc: 'بيحوّل الخشب لأثاث' },
   waterpark: { name: 'ألعاب مائية', cat: 'fun', cost: 3200, upkeep: 30, power: 16, water: 12,
             income: 70, radius: 6, happy: true, unlock: 220, desc: 'أكبر حاجة للترفيه' },
   lamp: { name: 'عمود نور', cat: 'decor', cost: 90, upkeep: 1, radius: 1, happy: true,
@@ -1854,15 +1866,24 @@ function drawPlayground(ctx) {
 
 /* ============ materials, production, orders, currencies ============ */
 const MATS = {
-  steel: { n: 'حديد', col: '#8a949c' },
   wood: { n: 'خشب', col: '#a8834e' },
+  steel: { n: 'حديد', col: '#8a949c' },
   plastic: { n: 'بلاستيك', col: '#4f8fb0' },
+  crops: { n: 'محاصيل', col: '#7fae52' },
+  stone: { n: 'حجر', col: '#9a958c' },
   food: { n: 'أكل', col: '#d9822b' },
   clothes: { n: 'هدوم', col: '#7a5aa8' },
   furniture: { n: 'أثاث', col: '#8a5a3a' }
 };
-const RAW_KEYS = ['steel', 'wood', 'plastic'];
+const RAW_KEYS = ['wood', 'steel', 'plastic', 'crops', 'stone'];
 const GOOD_KEYS = ['food', 'clothes', 'furniture'];
+const RECIPES = {
+  bakery: { from: 'crops', to: 'food' },
+  cafe: { from: 'crops', to: 'food' },
+  market: { from: 'plastic', to: 'clothes' },
+  kiosk: { from: 'plastic', to: 'clothes' },
+  furnshow: { from: 'wood', to: 'furniture' }
+};
 const MAT_CAP = 25;
 function matCount(k) { return (state.inv && state.inv[k]) || 0; }
 function addMat(k, n) {
@@ -1893,6 +1914,31 @@ function producers() {
   }
   return { raw: raw, shop: shop };
 }
+function producerList() {
+  const out = [];
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t || !isAnchor(t, i % GRID, (i / GRID) | 0)) continue;
+    const d = DEFS[t.t];
+    if (!d || !d.raw) continue;
+    if (underBuild(t)) continue;
+    out.push({ tile: t, mat: typeof d.raw === 'string' ? d.raw : 'steel' });
+  }
+  return out;
+}
+function shopList2() {
+  const out = [];
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t || !isAnchor(t, i % GRID, (i / GRID) | 0)) continue;
+    const d = DEFS[t.t];
+    if (!d || !d.shop) continue;
+    if (underBuild(t)) continue;
+    const r = RECIPES[t.t] || null;
+    out.push({ tile: t, rec: r });
+  }
+  return out;
+}
 function prodWeather() {
   const r = WX.rain || 0;
   if (r > 0.55) return 1.45;
@@ -1907,21 +1953,20 @@ function produceTick(dt) {
   state.prodT = (pr.raw + pr.shop > 0 ? 18 : 30) * prodWeather();
   if (!pr.raw && !pr.shop) return;
   state.cyc = ((state.cyc | 0) + 1) % 2;
-  for (let i = 0; i < Math.min(8, pr.raw * 2); i++) {
-    const k = RAW_KEYS[(Math.random() * RAW_KEYS.length) | 0];
-    addMat(k, 1);
-  }
+  // every producer building makes its own material
+  const plist = producerList();
+  for (let i = 0; i < plist.length; i++) addMat(plist[i].mat, 1);
+  // shops turn their raw material into a finished good
   if (state.cyc === 0) {
-    let made = 0;
-    for (let i = 0; i < Math.min(6, pr.shop); i++) {
-      let src = null;
-      for (const k of RAW_KEYS) if (matCount(k) > 0) { src = k; break; }
-      if (!src) break;
-      addMat(src, -1);
-      addMat(GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0], 1);
-      made++;
+    const shops = shopList2();
+    for (let i = 0; i < shops.length; i++) {
+      const s = shops[i];
+      if (!s.rec) continue;
+      if (matCount(s.rec.from) <= 0) continue;
+      addMat(s.rec.from, -1);
+      addMat(s.rec.to, 1);
+      spawnDelivery(s.tile, s.rec.from, s.rec.to);
     }
-    if (made) spawnDelivery();
   }
   if (ordersOpen) renderOrders();
   if (typeof refreshMatChip === 'function') refreshMatChip();
@@ -1951,13 +1996,19 @@ function doorRoadTile(b) {
   }
   return null;
 }
-function spawnDelivery() {
+function spawnDelivery(shopTile, cargo, good) {
   if (!VEH || !VEH.cars) return null;
   if (VEH.cars.length > 34) return null;
+  if (VEH.cars.filter(v => v.deliv).length >= 3) return null;
   const L = shopList();
   if (!L.shops.length || !L.srcs.length) return null;
-  const shop = L.shops[(Math.random() * L.shops.length) | 0];
-  const src = L.srcs[(Math.random() * L.srcs.length) | 0];
+  const shop = shopTile || L.shops[(Math.random() * L.shops.length) | 0];
+  let src = null;
+  for (const s of L.srcs) {
+    const d = DEFS[s.t];
+    if (d && cargo && d.raw === cargo) { src = s; break; }
+  }
+  if (!src) src = L.srcs[(Math.random() * L.srcs.length) | 0];
   const a = doorRoadTile(src), b = doorRoadTile(shop);
   if (!a || !b) return null;
   const path = bfsPath(a.x, a.y, b.x, b.y);
@@ -1971,8 +2022,10 @@ function spawnDelivery() {
   v.path = path;
   const n0 = v.path.shift();
   aim(v, n0.x, n0.y);
-  v.cargo = GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0];
+  v.cargo = cargo || RAW_KEYS[(Math.random() * RAW_KEYS.length) | 0];
+  v.good = good || GOOD_KEYS[(Math.random() * GOOD_KEYS.length) | 0];
   v.deliv = true;
+  v.shopTile = shop;
   VEH.cars.push(v);
   return v;
 }
@@ -2321,6 +2374,94 @@ function drawParking(ctx) {
   ctx.fillStyle = '#c4453a';
   rr(ctx, 2, 4, 16, 8, 2); ctx.fill();
 }
+/* ---------- producers: each material has its own plant ---------- */
+function drawSawmill(ctx) {
+  diamond(ctx, 0.01, '#b9b09c');
+  const p = drawBox(ctx, -0.34, -0.30, 0.30, 0.26, 15, '#d9c8a8');
+  poly(ctx, wallQuad(p.D, p.C, 0.08, 0.92, 3, 11), '#b99a6c');
+  poly(ctx, wallQuad(p.B, p.C, 0.08, 0.92, 3, 11), '#a5875c');
+  gableRoof(ctx, p, 8, '#8f6b42', '#7a5a37', '#a8834e');
+  ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2.2;
+  circle(ctx, -13, -4, 4.6, '#c9cfd4');
+  ctx.strokeStyle = '#7f868c'; ctx.lineWidth = 1;
+  circle(ctx, -13, -4, 4.6, null);
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = i === 1 ? '#c39a63' : '#a8834e';
+    rr(ctx, 9, -3 - i * 4.4, 15, 4, 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    circle(ctx, 24.5, -1 - i * 4.4, 1.1, 'rgba(240,228,205,.75)');
+  }
+}
+function drawSteelMill(ctx) {
+  diamond(ctx, 0.01, '#a9a9a2');
+  const p = drawBox(ctx, -0.36, -0.32, 0.32, 0.28, 20, '#b9c0c6');
+  poly(ctx, wallQuad(p.D, p.C, 0.06, 0.94, 3, 13), '#8d969d');
+  poly(ctx, wallQuad(p.B, p.C, 0.06, 0.94, 3, 13), '#79828a');
+  for (let i = 0; i < 3; i++) {
+    const u = 0.10 + i * 0.30;
+    poly(ctx, wallQuad(p.D, p.C, u, u + 0.18, 14, 18), '#f0a03c');
+    poly(ctx, wallQuad(p.B, p.C, u, u + 0.18, 14, 18), '#d9862c');
+  }
+  ctx.save(); ctx.translate(0, -20);
+  drawBox(ctx, -0.26, 0.06, -0.14, 0.18, 16, '#9aa2a9');
+  drawBox(ctx, 0.10, 0.02, 0.20, 0.12, 12, '#a7aeb5');
+  ctx.restore();
+  smoke(ctx, -6, -38, time, 3, 0.6);
+  smoke(ctx, 12, -34, time + 1.7, 2, 0.45);
+}
+function drawPlasticPlant(ctx) {
+  diamond(ctx, 0.01, '#aeb6b6');
+  const p = drawBox(ctx, -0.34, -0.30, 0.32, 0.26, 16, '#d3dee4');
+  poly(ctx, wallQuad(p.D, p.C, 0.08, 0.92, 3, 12), '#9fc2d4');
+  poly(ctx, wallQuad(p.B, p.C, 0.08, 0.92, 3, 12), '#8bb0c4');
+  gableRoof(ctx, p, 7, '#7fa6bb', '#6d94a8', '#9dc0d2');
+  cyl(ctx, -14, -3, 4.6, 1.9, 15, '#dfe9ee');
+  cyl(ctx, -14, -3, 4.6, 1.9, 1.6, '#b9cdd8');
+  cyl(ctx, 6, 4, 3.6, 1.5, 11, '#dfe9ee');
+  cyl(ctx, 6, 4, 3.6, 1.5, 1.4, '#b9cdd8');
+  ctx.strokeStyle = '#8fb3c6'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-9.5, -8); ctx.lineTo(-2, -6); ctx.stroke();
+}
+function drawFarm(ctx) {
+  diamond(ctx, 0.01, '#8fbf66');
+  for (let i = 0; i < 4; i++) {
+    poly(ctx, [L(-.42 + i * 0.21, -.42), L(-.34 + i * 0.21, -.42), L(-.34 + i * 0.21, .42), L(-.42 + i * 0.21, .42)], '#7aab52');
+  }
+  const p = drawBox(ctx, 0.02, -0.30, 0.30, -0.02, 13, '#c9523f');
+  poly(ctx, wallQuad(p.D, p.C, 0.10, 0.52, 0, 11), '#f2ece0');
+  poly(ctx, wallQuad(p.D, p.C, 0.56, 0.92, 0, 11), '#f2ece0');
+  gableRoof(ctx, p, 7, '#a13f31', '#8d3529', '#c9523f');
+  ctx.fillStyle = '#e0b83c';
+  for (let i = 0; i < 3; i++) rr(ctx, -22 + i * 6, 6 - i, 4, 3, 1), ctx.fill();
+  ctx.fillStyle = '#6f9c4a';
+  for (let i = 0; i < 3; i++) rr(ctx, -20 + i * 5, 2 - i, 3, 5, 1.2), ctx.fill();
+}
+function drawQuarry(ctx) {
+  diamond(ctx, 0.01, '#a8a49a');
+  poly(ctx, [L(-.42, -.10), L(.10, -.42), L(.42, .06), L(.10, .40), L(-.36, .30)], '#8f8b81');
+  poly(ctx, [L(-.30, -.06), L(.06, -.30), L(.30, .06), L(.06, .28), L(-.26, .20)], '#7c786f');
+  for (let i = 0; i < 4; i++) {
+    const bx = -18 + i * 11, by = 10 - (i % 2) * 9;
+    poly(ctx, [{ x: bx - 6, y: by }, { x: bx - 3, y: by - 7 }, { x: bx + 3, y: by - 6 }, { x: bx + 6, y: by }], i % 2 ? '#b6b2a8' : '#a5a196');
+  }
+  ctx.strokeStyle = '#6d6a62'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(14, -6); ctx.lineTo(24, -16); ctx.stroke();
+  ctx.fillStyle = '#c9a24a';
+  rr(ctx, 20, -20, 9, 5, 1.2); ctx.fill();
+}
+function drawFurnShow(ctx) {
+  diamond(ctx, 0.01, '#bdb6a6');
+  const p = drawBox(ctx, -0.32, -0.28, 0.32, 0.24, 14, '#efe6d4');
+  poly(ctx, wallQuad(p.D, p.C, 0.06, 0.94, 2, 11), '#9fd0e8');
+  poly(ctx, wallQuad(p.B, p.C, 0.06, 0.94, 2, 11), '#8cc0da');
+  poly(ctx, wallQuad(p.D, p.C, 0.06, 0.94, 11, 12.4), '#c9a24a');
+  poly(ctx, wallQuad(p.B, p.C, 0.06, 0.94, 11, 12.4), '#b28f3f');
+  ctx.fillStyle = '#8a5a3a';
+  rr(ctx, -14, -6, 12, 5, 1.6); ctx.fill();
+  rr(ctx, -13, -10, 10, 4, 1.6); ctx.fill();
+  ctx.fillStyle = '#a5704a';
+  rr(ctx, 4, -5, 7, 4, 1.4); ctx.fill();
+}
 function drawWarehouse(ctx) {
   diamond(ctx, 0.01, '#b4b0a6');
   const p = drawBox(ctx, -0.34, -0.30, 0.34, 0.24, 16, '#cfd2d6');
@@ -2532,6 +2673,12 @@ const ART = {
   bakery: [drawBakery, drawBakery, drawBakery],
   parking: [drawParking, drawParking, drawParking],
   warehouse: [drawWarehouse, drawWarehouse, drawWarehouse],
+  sawmill: [drawSawmill, drawSawmill, drawSawmill],
+  steelmill: [drawSteelMill, drawSteelMill, drawSteelMill],
+  plasticplant: [drawPlasticPlant, drawPlasticPlant, drawPlasticPlant],
+  farm: [drawFarm, drawFarm, drawFarm],
+  quarry: [drawQuarry, drawQuarry, drawQuarry],
+  furnshow: [drawFurnShow, drawFurnShow, drawFurnShow],
   waterpark: [drawWaterpark, drawWaterpark, drawWaterpark],
   lamp: [drawLampPost, drawLampPost, drawLampPost],
   bench: [drawBench, drawBench, drawBench],
@@ -4938,8 +5085,10 @@ function rushHour() {
   return (dayT > 0.30 && dayT < 0.40) || (dayT > 0.62 && dayT < 0.74);
 }
 function syncTraffic() {
-  const density = Math.round(stats.pop / 65) + Math.round(roadCount() / 16) + (rushHour() ? 2 : 0);
-  const want = Math.max(0, Math.min(7, density));
+  const rush = rushHour();
+  const late = NIGHT > 0.45;
+  const density = Math.round(stats.pop / 65) + Math.round(roadCount() / 16) + (rush ? 4 : 0) - (late ? 2 : 0);
+  const want = Math.max(0, Math.min(rush ? 11 : 7, density));
   if (roadCount() >= 24 && (!BUS.veh || BUS.stops.length < 2)) planBusRoute();
   const civ = VEH.cars.filter(v => !v.deliv);
   let guard = 0;
@@ -5061,9 +5210,11 @@ function syncPeds() {
   while (PED.list.length > want) PED.list.pop();
 }
 function updatePeds(dt) {
+  const rush = rushHour();
+  const wet = (WX.rain || 0) > 0.35;
   for (let i = PED.list.length - 1; i >= 0; i--) {
     const p = PED.list[i];
-    p.p += dt * p.speed;
+    p.p += dt * p.speed * (wet ? 1.55 : 1) * (rush ? 1.2 : 1);
     if (p.p >= 1) {
       p.fx = p.tx; p.fy = p.ty; p.p = 0;
       const opts = DIRS.filter(d => isRoad(p.fx + d[0], p.fy + d[1]) && !(d[0] === -p.dx && d[1] === -p.dy));
@@ -5120,7 +5271,7 @@ function arrive(v) {
     if (v.home) v.home.doorT = 0;
   } else if (v.state === 'deliver') {
     if (v.path && v.path.length) { const n4 = v.path.shift(); aim(v, n4.x, n4.y); }
-    else { v.hidden = true; v.state = 'gone'; v.dead = true; }
+    else { v.state = 'unload'; v.unloadT = 1.6; v.hidden = false; }
   } else if (v.state === 'busdrive') {
     if (v.path && v.path.length) { const n3 = v.path.shift(); aim(v, n3.x, n3.y); }
     else { v.path = null; busNext(v); }
@@ -5208,6 +5359,13 @@ function updateVehicles(dt) {
       v.wait -= dt;
       if (v.wait <= 0 || v.job) launch(v);
       v.hidden = true;
+      continue;
+    }
+    if (v.state === 'unload') {
+      v.unloadT -= dt;
+      v.hidden = false;
+      v.gx = v.fx; v.gy = v.fy;
+      if (v.unloadT <= 0) { v.hidden = true; v.state = 'gone'; v.dead = true; }
       continue;
     }
     if (v.state === 'buswait') {
